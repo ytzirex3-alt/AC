@@ -14,6 +14,7 @@ import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.DisplayMetrics
 import android.util.TypedValue
@@ -33,6 +34,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.ButtonIcon
 import com.example.data.FloatingButtonProfile
+import com.example.data.FloatingPosition
 import com.example.data.WriterSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -50,13 +52,11 @@ import kotlinx.coroutines.launch
  * over all apps (Key Mapper style).
  *
  * Key capabilities:
- * - True multi-touch via FLAG_SPLIT_TOUCH | FLAG_NOT_TOUCH_MODAL | FLAG_NOT_FOCUSABLE:
- *   users can hold a finger anywhere else on the screen (e.g. a game joystick) while
- *   simultaneously pressing and holding any floating button.
- * - Zero-delay ACTION_DOWN dispatch through [AutoWriterDispatcher], prioritizing the
- *   companion [AutoWriterInputMethodService] (background keyboard) with seamless
- *   fallback to [AutoWriterAccessibilityService].
- * - Renders crisp custom Minecraft-style vector icons (sword, plus, bolt) or short labels.
+ * - True multi-touch via FLAG_SPLIT_TOUCH | FLAG_NOT_TOUCH_MODAL | FLAG_NOT_FOCUSABLE.
+ * - Zero-delay ACTION_DOWN dispatch through [AutoWriterDispatcher].
+ * - Rapid triple-tap on any floating button unlocks it into Move Mode with a floating
+ *   "Save" button attached right underneath; tapping Save persists the new position
+ *   and re-locks the button.
  */
 class FloatingOverlayService : Service() {
 
@@ -70,7 +70,16 @@ class FloatingOverlayService : Service() {
         val labelView: TextView,
         val params: WindowManager.LayoutParams,
         var profile: FloatingButtonProfile,
-        var activePointerId: Int = MotionEvent.INVALID_POINTER_ID
+        var activePointerId: Int = MotionEvent.INVALID_POINTER_ID,
+        var pointerDownTimeMs: Long = 0L,
+        val recentTapTimesMs: ArrayDeque<Long> = ArrayDeque(),
+        var isMoveMode: Boolean = false,
+        var dragStartRawX: Float = 0f,
+        var dragStartRawY: Float = 0f,
+        var dragStartParamX: Int = 0,
+        var dragStartParamY: Int = 0,
+        var saveView: TextView? = null,
+        var saveParams: WindowManager.LayoutParams? = null
     )
 
     private val overlays = linkedMapOf<String, OverlayEntry>()
@@ -107,6 +116,7 @@ class FloatingOverlayService : Service() {
 
             ACTION_HIDE -> {
                 isButtonsVisible = false
+                overlays.values.forEach { detachSavePill(it); it.isMoveMode = false }
                 setAllVisibility(View.GONE)
                 serviceScope.launch {
                     container.settingsRepository.updateOverlayState(enabled = true, visible = false)
@@ -148,6 +158,9 @@ class FloatingOverlayService : Service() {
         super.onConfigurationChanged(newConfig)
         overlays.values.forEach { entry ->
             applyPosition(entry)
+            if (entry.isMoveMode) {
+                positionSavePill(entry)
+            }
         }
     }
 
@@ -196,6 +209,7 @@ class FloatingOverlayService : Service() {
         while (iterator.hasNext()) {
             val (id, entry) = iterator.next()
             if (id !in activeIds) {
+                detachSavePill(entry)
                 runCatching { windowManager.removeView(entry.root) }
                 iterator.remove()
             }
@@ -203,7 +217,7 @@ class FloatingOverlayService : Service() {
 
         enabledButtons.forEach { profile ->
             val existing = overlays[profile.id]
-            val isTyping = typingId == profile.id
+            val isTyping = typingId == profile.id && existing?.isMoveMode != true
             if (existing == null) {
                 attachButtonView(profile, isTyping)
             } else {
@@ -216,8 +230,14 @@ class FloatingOverlayService : Service() {
                     val newPx = dp(profile.sizeDp.coerceIn(FloatingButtonProfile.MIN_SIZE_DP, FloatingButtonProfile.MAX_SIZE_DP))
                     existing.params.width = newPx
                     existing.params.height = newPx
-                    applyPosition(existing)
-                } else if (positionChanged) {
+                    if (existing.isMoveMode) {
+                        clampCurrentParams(existing)
+                        runCatching { windowManager.updateViewLayout(existing.root, existing.params) }
+                        positionSavePill(existing)
+                    } else {
+                        applyPosition(existing)
+                    }
+                } else if (positionChanged && !existing.isMoveMode) {
                     applyPosition(existing)
                 }
             }
@@ -279,7 +299,11 @@ class FloatingOverlayService : Service() {
         )
 
         root.setOnTouchListener { v, event ->
-            handleMultiTouchEvent(entry, v, event)
+            if (entry.isMoveMode) {
+                handleDragTouchEvent(entry, event)
+            } else {
+                handleMultiTouchEvent(entry, v, event)
+            }
         }
 
         styleButtonView(entry, profile, isTyping)
@@ -294,9 +318,10 @@ class FloatingOverlayService : Service() {
     }
 
     /**
-     * Multi-touch aware touch listener: tracks a specific pointer ID so pressing or lifting
-     * another finger elsewhere on the screen (e.g. a joystick in a game) never blocks or
-     * prematurely cancels this floating button.
+     * Normal locked mode touch handler:
+     * - Tracks a specific pointer ID for true simultaneous multi-touch over games/apps.
+     * - Fires zero-latency typing immediately on ACTION_DOWN.
+     * - Detects a rapid triple-tap on release to unlock the button into Move Mode.
      */
     private fun handleMultiTouchEvent(
         entry: OverlayEntry,
@@ -308,6 +333,7 @@ class FloatingOverlayService : Service() {
                 if (entry.activePointerId == MotionEvent.INVALID_POINTER_ID) {
                     val idx = event.actionIndex
                     entry.activePointerId = event.getPointerId(idx)
+                    entry.pointerDownTimeMs = SystemClock.uptimeMillis()
                     view.animate().scaleX(0.88f).scaleY(0.88f).setDuration(55L).start()
                     view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
                     handleButtonHoldStart(entry.profile)
@@ -319,19 +345,21 @@ class FloatingOverlayService : Service() {
                 val idx = event.actionIndex
                 val pointerId = event.getPointerId(idx)
                 if (pointerId == entry.activePointerId) {
-                    releaseButton(entry, view)
+                    handleNormalRelease(entry, view)
                 }
                 true
             }
 
             MotionEvent.ACTION_UP -> {
-                releaseButton(entry, view)
+                handleNormalRelease(entry, view)
                 view.performClick()
                 true
             }
 
             MotionEvent.ACTION_CANCEL -> {
-                releaseButton(entry, view)
+                entry.activePointerId = MotionEvent.INVALID_POINTER_ID
+                view.animate().scaleX(1f).scaleY(1f).setDuration(65L).start()
+                AutoWriterDispatcher.stopForButton(entry.profile.id)
                 true
             }
 
@@ -339,10 +367,173 @@ class FloatingOverlayService : Service() {
         }
     }
 
-    private fun releaseButton(entry: OverlayEntry, view: View) {
+    private fun handleNormalRelease(entry: OverlayEntry, view: View) {
+        val now = SystemClock.uptimeMillis()
+        val pressDuration = (now - entry.pointerDownTimeMs).coerceAtLeast(0L)
         entry.activePointerId = MotionEvent.INVALID_POINTER_ID
         view.animate().scaleX(1f).scaleY(1f).setDuration(65L).start()
         AutoWriterDispatcher.stopForButton(entry.profile.id)
+
+        val unlocked = registerTapAndCheckTripleTap(
+            recentTapTimesMs = entry.recentTapTimesMs,
+            nowMs = now,
+            pressDurationMs = pressDuration
+        )
+        if (unlocked) {
+            enterMoveMode(entry)
+        }
+    }
+
+    /**
+     * Drag mode touch handler: moves the button freely and keeps the "Save" pill anchored
+     * directly beneath (or above if near the bottom edge).
+     */
+    private fun handleDragTouchEvent(entry: OverlayEntry, event: MotionEvent): Boolean {
+        return when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                entry.dragStartRawX = event.rawX
+                entry.dragStartRawY = event.rawY
+                entry.dragStartParamX = entry.params.x
+                entry.dragStartParamY = entry.params.y
+                entry.root.animate().scaleX(1.06f).scaleY(1.06f).setDuration(60L).start()
+                true
+            }
+
+            MotionEvent.ACTION_MOVE -> {
+                val dx = (event.rawX - entry.dragStartRawX).toInt()
+                val dy = (event.rawY - entry.dragStartRawY).toInt()
+                entry.params.x = entry.dragStartParamX + dx
+                entry.params.y = entry.dragStartParamY + dy
+                clampCurrentParams(entry)
+                runCatching { windowManager.updateViewLayout(entry.root, entry.params) }
+                positionSavePill(entry)
+                true
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                entry.root.animate().scaleX(1f).scaleY(1f).setDuration(60L).start()
+                true
+            }
+
+            else -> true
+        }
+    }
+
+    private fun enterMoveMode(entry: OverlayEntry) {
+        if (entry.isMoveMode) return
+        entry.isMoveMode = true
+        entry.recentTapTimesMs.clear()
+        AutoWriterDispatcher.stopForButton(entry.profile.id)
+        entry.root.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
+        styleButtonView(entry, entry.profile, isTyping = false)
+        attachSavePill(entry)
+    }
+
+    private fun saveAndLockPosition(entry: OverlayEntry) {
+        val (screenW, screenH) = screenSizePx()
+        val sizePx = entry.params.width.coerceAtLeast(1)
+        val maxX = (screenW - sizePx).coerceAtLeast(1)
+        val maxY = (screenH - sizePx).coerceAtLeast(1)
+        val newPos = FloatingPosition(
+            xFraction = (entry.params.x.toFloat() / maxX.toFloat()),
+            yFraction = (entry.params.y.toFloat() / maxY.toFloat())
+        ).clamped()
+
+        entry.profile = entry.profile.copy(position = newPos)
+        entry.isMoveMode = false
+        entry.recentTapTimesMs.clear()
+        detachSavePill(entry)
+        entry.root.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+        styleButtonView(entry, entry.profile, isTyping = false)
+        applyPosition(entry)
+
+        serviceScope.launch {
+            container.settingsRepository.updateButtonPosition(entry.profile.id, newPos)
+        }
+    }
+
+    private fun attachSavePill(entry: OverlayEntry) {
+        detachSavePill(entry)
+        val pillWidth = dp(SAVE_PILL_WIDTH_DP)
+        val pillHeight = dp(SAVE_PILL_HEIGHT_DP)
+
+        val saveBtn = TextView(this).apply {
+            text = getString(R.string.overlay_save_position)
+            contentDescription = getString(R.string.cd_save_position)
+            gravity = Gravity.CENTER
+            includeFontPadding = false
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTypeface(typeface, Typeface.BOLD)
+            elevation = dp(8).toFloat()
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.RECTANGLE
+                cornerRadius = dp(4).toFloat()
+                setColor(Color.parseColor("#52A535"))
+                setStroke(dp(2), Color.parseColor("#72C94E"))
+            }
+            setOnClickListener {
+                saveAndLockPosition(entry)
+            }
+        }
+
+        val saveParams = WindowManager.LayoutParams(
+            pillWidth,
+            pillHeight,
+            overlayWindowType(),
+            OVERLAY_WINDOW_FLAGS,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.START
+        }
+
+        entry.saveView = saveBtn
+        entry.saveParams = saveParams
+
+        try {
+            windowManager.addView(saveBtn, saveParams)
+            positionSavePill(entry)
+        } catch (_: Exception) {
+            entry.saveView = null
+            entry.saveParams = null
+        }
+    }
+
+    private fun positionSavePill(entry: OverlayEntry) {
+        val view = entry.saveView ?: return
+        val params = entry.saveParams ?: return
+        val (screenW, screenH) = screenSizePx()
+        val gap = dp(6)
+        val btnSize = entry.params.width
+        val pillW = params.width
+        val pillH = params.height
+
+        val centeredX = entry.params.x + (btnSize - pillW) / 2
+        params.x = centeredX.coerceIn(dp(4), (screenW - pillW - dp(4)).coerceAtLeast(dp(4)))
+
+        val belowY = entry.params.y + btnSize + gap
+        params.y = if (belowY + pillH <= screenH - dp(8)) {
+            belowY
+        } else {
+            (entry.params.y - pillH - gap).coerceAtLeast(dp(4))
+        }
+
+        runCatching { windowManager.updateViewLayout(view, params) }
+    }
+
+    private fun detachSavePill(entry: OverlayEntry) {
+        entry.saveView?.let { pill ->
+            runCatching { windowManager.removeView(pill) }
+        }
+        entry.saveView = null
+        entry.saveParams = null
+    }
+
+    private fun clampCurrentParams(entry: OverlayEntry) {
+        val (screenW, screenH) = screenSizePx()
+        val sizePx = entry.params.width
+        entry.params.x = entry.params.x.coerceIn(0, (screenW - sizePx).coerceAtLeast(0))
+        entry.params.y = entry.params.y.coerceIn(0, (screenH - sizePx).coerceAtLeast(0))
     }
 
     private fun styleButtonView(
@@ -351,9 +542,22 @@ class FloatingOverlayService : Service() {
         isTyping: Boolean
     ) {
         val accentColor = profile.colorHex.toInt()
-        val fillColor = if (isTyping) accentColor else Color.parseColor("#EB262423")
-        val contentColor = if (isTyping) Color.parseColor("#171615") else accentColor
-        val strokeColor = if (isTyping) Color.WHITE else accentColor
+        val isMoving = entry.isMoveMode
+        val fillColor = when {
+            isMoving -> Color.parseColor("#F0262423")
+            isTyping -> accentColor
+            else -> Color.parseColor("#EB262423")
+        }
+        val contentColor = when {
+            isMoving -> Color.parseColor("#E6A71B")
+            isTyping -> Color.parseColor("#171615")
+            else -> accentColor
+        }
+        val strokeColor = when {
+            isMoving -> Color.parseColor("#E6A71B")
+            isTyping -> Color.WHITE
+            else -> accentColor
+        }
         val safeSize = profile.sizeDp.coerceIn(FloatingButtonProfile.MIN_SIZE_DP, FloatingButtonProfile.MAX_SIZE_DP)
         val iconPadPx = dp((safeSize * 0.22f).toInt().coerceIn(7, 22))
         val scaledTextSp = (safeSize * 0.27f).coerceIn(11f, 24f)
@@ -362,11 +566,17 @@ class FloatingOverlayService : Service() {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(4).toFloat()
             setColor(fillColor)
-            setStroke(dp(if (isTyping) 3 else 2), strokeColor)
+            setStroke(dp(if (isTyping || isMoving) 3 else 2), strokeColor)
         }
 
         val iconRes = iconDrawableRes(profile.icon)
-        if (isTyping && isHoldTyping) {
+        if (isMoving) {
+            entry.iconView.visibility = View.GONE
+            entry.labelView.visibility = View.VISIBLE
+            entry.labelView.text = "✥"
+            entry.labelView.setTextColor(contentColor)
+            entry.labelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, (scaledTextSp + 4f).coerceAtMost(28f))
+        } else if (isTyping && isHoldTyping) {
             entry.iconView.visibility = View.GONE
             entry.labelView.visibility = View.VISIBLE
             entry.labelView.text = "⚡"
@@ -445,6 +655,7 @@ class FloatingOverlayService : Service() {
 
     private fun removeAllOverlays() {
         overlays.values.forEach { entry ->
+            detachSavePill(entry)
             runCatching { windowManager.removeView(entry.root) }
         }
         overlays.clear()
@@ -566,13 +777,43 @@ class FloatingOverlayService : Service() {
         const val ACTION_HIDE = "com.example.floatingwriter.ACTION_HIDE"
         const val ACTION_STOP = "com.example.floatingwriter.ACTION_STOP"
 
-        // Simultaneous multi-touch flags: never steal focus, pass outside touches through,
-        // and split touch events independently across the overlay and underlying app/game.
+        // Rapid triple-tap timing thresholds for unlocking Move Mode
+        const val TRIPLE_TAP_WINDOW_MS = 520L
+        const val MAX_QUICK_TAP_DURATION_MS = 220L
+        private const val SAVE_PILL_WIDTH_DP = 68
+        private const val SAVE_PILL_HEIGHT_DP = 36
+
+        // Simultaneous multi-touch flags
         const val OVERLAY_WINDOW_FLAGS: Int =
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
                 WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
                 WindowManager.LayoutParams.FLAG_SPLIT_TOUCH or
                 WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+
+        /**
+         * Pure helper for detecting 3 very rapid consecutive quick taps.
+         * Ignores long presses so normal press-and-hold auto-writing never unlocks movement.
+         */
+        internal fun registerTapAndCheckTripleTap(
+            recentTapTimesMs: ArrayDeque<Long>,
+            nowMs: Long,
+            pressDurationMs: Long
+        ): Boolean {
+            if (pressDurationMs > MAX_QUICK_TAP_DURATION_MS) {
+                recentTapTimesMs.clear()
+                return false
+            }
+            while (recentTapTimesMs.isNotEmpty() && nowMs - recentTapTimesMs.first() > TRIPLE_TAP_WINDOW_MS) {
+                recentTapTimesMs.removeFirst()
+            }
+            recentTapTimesMs.addLast(nowMs)
+            return if (recentTapTimesMs.size >= 3) {
+                recentTapTimesMs.clear()
+                true
+            } else {
+                false
+            }
+        }
 
         private val _isServiceRunning = MutableStateFlow(false)
         val isServiceRunning: StateFlow<Boolean> = _isServiceRunning.asStateFlow()

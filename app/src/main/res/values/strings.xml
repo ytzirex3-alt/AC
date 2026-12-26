@@ -20,7 +20,7 @@
     <string name="a11y_no_target_toast">اضغط داخل حقل كتابة أولاً ثم اضغط الزر العائم</string>
     <string name="a11y_blocked_toast">هذا الحقل لا يسمح بالإدخال المباشر</string>
     <string name="a11y_buffer_limit_toast">تم الوصول للحد الآمن لحجم النص في الحقل</string>
-    <string name="a11y_tap_hint">يدعم اللمس المتعدد • يمكنك الضغط على الشاشة والزر معاً</string>
+    <string name="a11y_tap_hint">يدعم اللمس المتعدد • 3 ضغطات سريعة على الزر لتحريكه ثم حفظ</string>
     <string name="engine_required_toast">فعّل كيبورد التطبيق أو خدمة الكتابة المباشرة أولاً</string>
 
     <!-- Companion IME Keyboard (Key Mapper style) -->
@@ -126,7 +126,7 @@
     <!-- Position Screen -->
     <string name="position_title">ترتيب مواقع الأزرار العائمة</string>
     <string name="position_subtitle">اختر الزر المراد تحريكه ثم اسحبه على المعاينة أو اختر موضعاً جاهزاً. تبقى المواقع ثابتة ومقفلة خارج التطبيق.</string>
-    <string name="position_locked_note">جميع المواقع مقفلة خارج التطبيق لتجنب السحب الخاطئ</string>
+    <string name="position_locked_note">مقفلة خارج التطبيق • اضغط 3 ضغطات سريعة على أي زر لتحريكه وحفظ موقعه</string>
     <string name="label_pos_x">الموضع الأفقي (X)</string>
     <string name="label_pos_y">الموضع العمودي (Y)</string>
     <string name="preset_top_right">أعلى يمين</string>
@@ -171,6 +171,8 @@
     <string name="notif_action_hide">إخفاء</string>
     <string name="notif_action_stop">إيقاف</string>
     <string name="overlay_pill_close">إغلاق</string>
+    <string name="overlay_save_position">حفظ</string>
+    <string name="cd_save_position">حفظ الموقع الجديد للزر العائم</string>
     <string name="cd_floating_button">زر Floating Auto Writer العائم</string>
     <string name="cd_theme_toggle">تبديل الوضع الداكن أو الفاتح</string>
     <string name="cd_clear_output">مسح مربع الإخراج</string>

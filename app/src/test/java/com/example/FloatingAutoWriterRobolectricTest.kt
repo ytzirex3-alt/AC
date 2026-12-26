@@ -154,4 +154,27 @@ class FloatingAutoWriterRobolectricTest {
         composeRule.onNodeWithTag("select_ime_picker_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("grant_accessibility_button").performScrollTo().assertIsDisplayed()
     }
+
+    @Test
+    fun rapidTripleTapUnlocksOnlyOnThreeFastShortTaps() {
+        val taps = ArrayDeque<Long>()
+
+        // 3 rapid quick taps within 520ms -> unlocks Move Mode
+        assertEquals(false, FloatingOverlayService.registerTapAndCheckTripleTap(taps, nowMs = 1000L, pressDurationMs = 60L))
+        assertEquals(false, FloatingOverlayService.registerTapAndCheckTripleTap(taps, nowMs = 1150L, pressDurationMs = 55L))
+        assertEquals(true, FloatingOverlayService.registerTapAndCheckTripleTap(taps, nowMs = 1320L, pressDurationMs = 70L))
+        assertTrue(taps.isEmpty())
+
+        // 3 slow taps spanning > 520ms -> stays locked
+        assertEquals(false, FloatingOverlayService.registerTapAndCheckTripleTap(taps, nowMs = 2000L, pressDurationMs = 60L))
+        assertEquals(false, FloatingOverlayService.registerTapAndCheckTripleTap(taps, nowMs = 2350L, pressDurationMs = 60L))
+        assertEquals(false, FloatingOverlayService.registerTapAndCheckTripleTap(taps, nowMs = 2650L, pressDurationMs = 60L))
+
+        // Long hold interrupts tap sequence -> stays locked
+        taps.clear()
+        assertEquals(false, FloatingOverlayService.registerTapAndCheckTripleTap(taps, nowMs = 3000L, pressDurationMs = 50L))
+        assertEquals(false, FloatingOverlayService.registerTapAndCheckTripleTap(taps, nowMs = 3120L, pressDurationMs = 50L))
+        assertEquals(false, FloatingOverlayService.registerTapAndCheckTripleTap(taps, nowMs = 3280L, pressDurationMs = 300L))
+        assertTrue(taps.isEmpty())
+    }
 }
