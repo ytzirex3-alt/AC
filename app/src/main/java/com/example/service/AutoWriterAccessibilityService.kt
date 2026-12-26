@@ -261,7 +261,8 @@ class AutoWriterAccessibilityService : AccessibilityService() {
         }
     }
 
-    fun stopTypingNow() {
+    fun stopTypingNow(onlyButtonId: String? = null) {
+        if (onlyButtonId != null && _activeButtonId.value != onlyButtonId) return
         val job = activeJob
         activeJob = null
         if (job?.isActive == true) {
@@ -415,8 +416,8 @@ class AutoWriterAccessibilityService : AccessibilityService() {
             return true
         }
 
-        fun stopAll() {
-            instance?.stopTypingNow()
+        fun stopAll(onlyButtonId: String? = null) {
+            instance?.stopTypingNow(onlyButtonId)
         }
     }
 }

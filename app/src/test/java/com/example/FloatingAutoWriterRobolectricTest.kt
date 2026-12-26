@@ -2,16 +2,20 @@ package com.example
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.view.WindowManager
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
+import com.example.data.ButtonIcon
 import com.example.data.ButtonPalette
 import com.example.data.FloatingButtonProfile
 import com.example.data.FloatingPosition
 import com.example.service.AutoWriterAccessibilityService
+import com.example.service.AutoWriterInputMethodService
+import com.example.service.FloatingOverlayService
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -30,7 +34,7 @@ class FloatingAutoWriterRobolectricTest {
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Test
-    fun manifestDeclaresOverlayAndAccessibilityService() {
+    fun manifestDeclaresOverlayAccessibilityAndImeServices() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         assertEquals("Floating Auto Writer", context.getString(R.string.app_name))
 
@@ -52,10 +56,25 @@ class FloatingAutoWriterRobolectricTest {
             "android.permission.BIND_ACCESSIBILITY_SERVICE",
             a11yService?.permission
         )
+
+        val imeService = pkgInfo.services?.firstOrNull {
+            it.name == AutoWriterInputMethodService::class.java.name
+        }
+        assertNotNull("AutoWriterInputMethodService must be registered", imeService)
+        assertEquals(
+            "android.permission.BIND_INPUT_METHOD",
+            imeService?.permission
+        )
+
+        // Verify simultaneous multi-touch window flags
+        val flags = FloatingOverlayService.OVERLAY_WINDOW_FLAGS
+        assertTrue((flags and WindowManager.LayoutParams.FLAG_SPLIT_TOUCH) != 0)
+        assertTrue((flags and WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL) != 0)
+        assertTrue((flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE) != 0)
     }
 
     @Test
-    fun multipleButtonsAndPositionsPersistIndependently() = runBlocking {
+    fun multipleButtonsIconsAndPositionsPersistIndependently() = runBlocking {
         val app = ApplicationProvider.getApplicationContext<FloatingAutoWriterApp>()
         val repo = app.container.settingsRepository
 
@@ -68,6 +87,7 @@ class FloatingAutoWriterRobolectricTest {
             speedUnit = com.example.data.SpeedUnit.WORDS_PER_SEC,
             position = FloatingPosition(0.15f, 0.25f),
             colorHex = ButtonPalette.EMERALD,
+            icon = ButtonIcon.SWORD,
             sizeDp = 72
         )
         val btnB = FloatingButtonProfile(
@@ -79,6 +99,7 @@ class FloatingAutoWriterRobolectricTest {
             speedUnit = com.example.data.SpeedUnit.CHARS_PER_SEC,
             position = FloatingPosition(0.85f, 0.72f),
             colorHex = ButtonPalette.CORAL,
+            icon = ButtonIcon.PLUS,
             sizeDp = 150
         )
 
@@ -96,19 +117,26 @@ class FloatingAutoWriterRobolectricTest {
         assertEquals(0.44f, loadedA.position.yFraction, 0.001f)
         assertEquals(500, loadedA.speedCps)
         assertEquals(com.example.data.SpeedUnit.WORDS_PER_SEC, loadedA.speedUnit)
+        assertEquals(ButtonIcon.SWORD, loadedA.icon)
         assertEquals(72, loadedA.sizeDp)
         assertEquals(0.85f, loadedB!!.position.xFraction, 0.001f)
         assertEquals(600, loadedB.speedCps)
         assertEquals(com.example.data.SpeedUnit.CHARS_PER_SEC, loadedB.speedUnit)
+        assertEquals(ButtonIcon.PLUS, loadedB.icon)
         assertEquals(FloatingButtonProfile.MAX_SIZE_DP, loadedB.sizeDp)
+
+        assertEquals(ButtonIcon.SWORD, ButtonIcon.forIndex(0))
+        assertEquals(ButtonIcon.PLUS, ButtonIcon.forIndex(1))
+        assertEquals(ButtonIcon.BOLT, ButtonIcon.forIndex(2))
 
         repo.deleteButton("btn_alpha")
         assertTrue(repo.getSnapshot().buttons.none { it.id == "btn_alpha" })
     }
 
     @Test
-    fun navigationTabsAndKeyMapperControlsRender() {
+    fun navigationTabsImeAndKeyMapperControlsRender() {
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("ime_status_banner").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("enable_floating_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("add_floating_button").performScrollTo().assertIsDisplayed()
 
@@ -122,6 +150,8 @@ class FloatingAutoWriterRobolectricTest {
 
         composeRule.onNodeWithTag("nav_settings").performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("enable_ime_settings_button").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("select_ime_picker_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("grant_accessibility_button").performScrollTo().assertIsDisplayed()
     }
 }

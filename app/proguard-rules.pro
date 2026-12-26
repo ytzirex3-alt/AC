@@ -5,8 +5,9 @@
 -keep class com.example.service.** { *; }
 -keep class com.example.data.** { *; }
 
-# Keep AccessibilityService & Service subclasses
+# Keep AccessibilityService, InputMethodService & Service subclasses
 -keep public class * extends android.accessibilityservice.AccessibilityService
+-keep public class * extends android.inputmethodservice.InputMethodService
 -keep public class * extends android.app.Service
 -keep public class * extends android.content.BroadcastReceiver
 

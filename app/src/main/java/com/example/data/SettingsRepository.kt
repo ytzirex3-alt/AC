@@ -173,6 +173,7 @@ class SettingsRepository(private val context: Context) {
                 .put("posY", b.position.yFraction.toDouble())
                 .put("sizeDp", b.sizeDp)
                 .put("colorHex", b.colorHex)
+                .put("icon", b.icon.name)
                 .put("enabled", b.enabled)
                 .put("appendMode", b.appendMode)
                 .put("pressEnterAfter", b.pressEnterAfter)
@@ -194,6 +195,9 @@ class SettingsRepository(private val context: Context) {
                     val rawUnit = obj.optString("speedUnit", SpeedUnit.WORDS_PER_SEC.name)
                     val unit = runCatching { SpeedUnit.valueOf(rawUnit) }
                         .getOrDefault(SpeedUnit.WORDS_PER_SEC)
+                    val rawIcon = obj.optString("icon", ButtonIcon.NONE.name)
+                    val icon = runCatching { ButtonIcon.valueOf(rawIcon) }
+                        .getOrDefault(ButtonIcon.NONE)
                     add(
                         FloatingButtonProfile(
                             id = obj.optString("id").ifBlank { "btn_$i" },
@@ -211,6 +215,7 @@ class SettingsRepository(private val context: Context) {
                             sizeDp = obj.optInt("sizeDp", FloatingButtonProfile.DEFAULT_SIZE_DP)
                                 .coerceIn(FloatingButtonProfile.MIN_SIZE_DP, FloatingButtonProfile.MAX_SIZE_DP),
                             colorHex = obj.optLong("colorHex", ButtonPalette.GRASS),
+                            icon = icon,
                             enabled = obj.optBoolean("enabled", true),
                             appendMode = obj.optBoolean("appendMode", true),
                             pressEnterAfter = obj.optBoolean("pressEnterAfter", false)

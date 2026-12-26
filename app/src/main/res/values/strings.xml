@@ -20,7 +20,24 @@
     <string name="a11y_no_target_toast">اضغط داخل حقل كتابة أولاً ثم اضغط الزر العائم</string>
     <string name="a11y_blocked_toast">هذا الحقل لا يسمح بالإدخال المباشر</string>
     <string name="a11y_buffer_limit_toast">تم الوصول للحد الآمن لحجم النص في الحقل</string>
-    <string name="a11y_tap_hint">اضغط واستمر على الزر للكتابة المتواصلة • ارفع إصبعك للتوقف الفوري</string>
+    <string name="a11y_tap_hint">يدعم اللمس المتعدد • يمكنك الضغط على الشاشة والزر معاً</string>
+    <string name="engine_required_toast">فعّل كيبورد التطبيق أو خدمة الكتابة المباشرة أولاً</string>
+
+    <!-- Companion IME Keyboard (Key Mapper style) -->
+    <string name="ime_service_label">Floating Auto Writer Keyboard</string>
+    <string name="ime_subtype_label">وضع الخلفية التلقائي</string>
+    <string name="ime_bar_ready">● Floating Writer جاهز</string>
+    <string name="ime_bar_writing">⚡ يكتب الآن…</string>
+    <string name="ime_bar_switch_kb">تبديل الكيبورد</string>
+    <string name="ime_bar_hide">إخفاء</string>
+    <string name="perm_ime_title">كيبورد التطبيق في الخلفية (وضع Key Mapper)</string>
+    <string name="perm_ime_desc">يكتب مباشرة في الألعاب والتطبيقات التي تمنع Accessibility دون فتح لوحة مفاتيح كبيرة (شريط سفلي صغير فقط مع زر للعودة السريعة لكيبوردك العادي).</string>
+    <string name="ime_status_active">مفعّل ومختار (أفضل أداء)</string>
+    <string name="ime_status_enabled">مفعّل — اضغط لاختياره</string>
+    <string name="ime_status_disabled">غير مفعّل</string>
+    <string name="btn_enable_ime">تفعيل الكيبورد</string>
+    <string name="btn_select_ime">اختيار الكيبورد الآن</string>
+    <string name="btn_switch_back_ime">تبديل الكيبورد</string>
 
     <!-- Service & Status -->
     <string name="service_status_active">الأزرار نشطة</string>
@@ -41,6 +58,11 @@
     <string name="label_button_name">نص قصير على الزر (1–3 أحرف)</string>
     <string name="hint_button_name">مثال: 1 أو HI</string>
     <string name="label_button_color">لون الزر</string>
+    <string name="label_button_icon">أيقونة الزر</string>
+    <string name="icon_sword">سيف</string>
+    <string name="icon_plus">زائد</string>
+    <string name="icon_bolt">برق</string>
+    <string name="icon_text">نص</string>
     <string name="label_button_size">حجم الزر العائم (dp)</string>
     <string name="label_append_mode">إضافة بعد النص الموجود</string>
     <string name="label_append_desc">عند إيقافه يتم استبدال محتوى الحقل</string>

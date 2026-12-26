@@ -20,6 +20,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessibilityNew
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.Layers
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.PowerSettingsNew
@@ -52,6 +53,8 @@ fun SettingsScreen(
     uiState: MainUiState,
     onRequestOverlayPermission: () -> Unit,
     onRequestAccessibilityPermission: () -> Unit,
+    onOpenImeSettings: () -> Unit,
+    onShowImePicker: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
     onToggleRestoreOnBoot: (Boolean) -> Unit,
     onToggleDarkMode: () -> Unit,
@@ -89,6 +92,103 @@ fun SettingsScreen(
                     text = stringResource(R.string.settings_title),
                     style = MaterialTheme.typography.headlineSmall
                 )
+            }
+
+            // Key Mapper-style Companion Keyboard (IME) Card
+            ObsidianCard(
+                borderColor = when {
+                    perms.imeSelected -> MaterialTheme.colorScheme.primary
+                    perms.imeEnabled -> MaterialTheme.colorScheme.tertiary.copy(alpha = 0.65f)
+                    else -> MaterialTheme.colorScheme.outline
+                }
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Keyboard,
+                            contentDescription = null,
+                            tint = when {
+                                perms.imeSelected -> MaterialTheme.colorScheme.primary
+                                perms.imeEnabled -> MaterialTheme.colorScheme.tertiary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                        Text(
+                            text = stringResource(R.string.perm_ime_title),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                    }
+                    StatusPill(
+                        label = stringResource(
+                            when {
+                                perms.imeSelected -> R.string.ime_status_active
+                                perms.imeEnabled -> R.string.ime_status_enabled
+                                else -> R.string.ime_status_disabled
+                            }
+                        ),
+                        dotColor = when {
+                            perms.imeSelected -> MaterialTheme.colorScheme.primary
+                            perms.imeEnabled -> MaterialTheme.colorScheme.tertiary
+                            else -> MaterialTheme.colorScheme.outlineVariant
+                        },
+                        containerColor = when {
+                            perms.imeSelected -> MaterialTheme.colorScheme.primaryContainer
+                            perms.imeEnabled -> MaterialTheme.colorScheme.tertiaryContainer
+                            else -> MaterialTheme.colorScheme.surfaceVariant
+                        },
+                        contentColor = when {
+                            perms.imeSelected -> MaterialTheme.colorScheme.onPrimaryContainer
+                            perms.imeEnabled -> MaterialTheme.colorScheme.onTertiaryContainer
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        }
+                    )
+                }
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = stringResource(R.string.perm_ime_desc),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = onOpenImeSettings,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("enable_ime_settings_button"),
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(stringResource(R.string.btn_enable_ime), maxLines = 1)
+                    }
+                    Button(
+                        onClick = onShowImePicker,
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("select_ime_picker_button"),
+                        shape = RoundedCornerShape(4.dp)
+                    ) {
+                        Text(
+                            stringResource(
+                                if (perms.imeSelected) R.string.btn_switch_back_ime
+                                else R.string.btn_select_ime
+                            ),
+                            maxLines = 1
+                        )
+                    }
+                }
             }
 
             // Accessibility Direct-Typing Service Card

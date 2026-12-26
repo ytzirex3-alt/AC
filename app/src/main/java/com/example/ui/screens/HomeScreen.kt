@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Speed
@@ -59,6 +60,7 @@ import com.example.data.FloatingButtonProfile
 import com.example.data.ServiceStatus
 import com.example.ui.MainUiState
 import com.example.ui.components.BlockActionButton
+import com.example.ui.components.ButtonGlyph
 import com.example.ui.components.MetricTile
 import com.example.ui.components.ObsidianCard
 import com.example.ui.components.StatusPill
@@ -74,6 +76,7 @@ fun HomeScreen(
     onHideFloating: () -> Unit,
     onStopFloating: () -> Unit,
     onRequestAccessibility: () -> Unit,
+    onConfigureIme: () -> Unit,
     onOpenPositionPicker: (String?) -> Unit,
     onOpenLabForButton: (String) -> Unit,
     onAddButton: () -> Unit,
@@ -234,6 +237,79 @@ fun HomeScreen(
                     }
 
                     Spacer(modifier = Modifier.height(10.dp))
+
+                    // Key Mapper-style Companion Keyboard (IME) status block
+                    val imeReady = uiState.permissions.imeSelected
+                    val imeEnabled = uiState.permissions.imeEnabled
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable { onConfigureIme() }
+                            .testTag("ime_status_banner"),
+                        shape = RoundedCornerShape(3.dp),
+                        color = when {
+                            imeReady -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
+                            imeEnabled -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.78f)
+                            else -> MaterialTheme.colorScheme.surfaceContainerLowest
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            when {
+                                imeReady -> MaterialTheme.colorScheme.primary
+                                imeEnabled -> MaterialTheme.colorScheme.tertiary
+                                else -> MaterialTheme.colorScheme.outlineVariant
+                            }
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Keyboard,
+                                    contentDescription = null,
+                                    tint = when {
+                                        imeReady -> MaterialTheme.colorScheme.primary
+                                        imeEnabled -> MaterialTheme.colorScheme.tertiary
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.perm_ime_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = stringResource(
+                                    when {
+                                        imeReady -> R.string.ime_status_active
+                                        imeEnabled -> R.string.btn_select_ime
+                                        else -> R.string.btn_enable_ime
+                                    }
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = when {
+                                    imeReady -> MaterialTheme.colorScheme.onPrimaryContainer
+                                    imeEnabled -> MaterialTheme.colorScheme.onTertiaryContainer
+                                    else -> MaterialTheme.colorScheme.primary
+                                }
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(8.dp))
 
                     // Accessibility status block
                     Surface(
@@ -476,11 +552,13 @@ private fun FloatingButtonProfileCard(
                 border = BorderStroke(2.dp, accent)
             ) {
                 Box(contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (isTyping) "⚡" else profile.displayBadge(),
-                        color = if (isTyping) Color(0xFF171615) else accent,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = if (profile.displayBadge().length >= 3) 12.sp else 15.sp
+                    ButtonGlyph(
+                        icon = profile.icon,
+                        fallbackLabel = profile.displayBadge(),
+                        tint = if (isTyping) Color(0xFF171615) else accent,
+                        iconModifier = Modifier.size(24.dp),
+                        textSize = if (profile.displayBadge().length >= 3) 12.sp else 15.sp,
+                        isActiveTyping = isTyping
                     )
                 }
             }

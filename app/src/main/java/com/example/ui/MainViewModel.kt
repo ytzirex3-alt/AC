@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.os.Build
 import android.provider.Settings
 import android.text.TextUtils
+import android.view.inputmethod.InputMethodManager
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
@@ -20,6 +21,8 @@ import com.example.data.FloatingPosition
 import com.example.data.ServiceStatus
 import com.example.data.WriterSettings
 import com.example.service.AutoWriterAccessibilityService
+import com.example.service.AutoWriterDispatcher
+import com.example.service.AutoWriterInputMethodService
 import com.example.service.FloatingOverlayService
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +37,8 @@ import kotlinx.coroutines.launch
 data class PermissionsSnapshot(
     val overlayGranted: Boolean = false,
     val accessibilityEnabled: Boolean = false,
+    val imeEnabled: Boolean = false,
+    val imeSelected: Boolean = false,
     val notificationsGranted: Boolean = true
 )
 
@@ -69,10 +74,13 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         combine(
             FloatingOverlayService.isServiceRunning,
             AutoWriterAccessibilityService.isConnected,
-            AutoWriterAccessibilityService.activeButtonId
-        ) { running, a11yConnected, typingId -> Triple(running, a11yConnected, typingId) },
+            AutoWriterDispatcher.activeButtonId,
+            AutoWriterInputMethodService.isConnected
+        ) { running, a11yConnected, typingId, imeConnected ->
+            Quad(running, a11yConnected, typingId, imeConnected)
+        },
         combine(_showOverlayRationale, _showA11yRationale) { o, a -> o to a }
-    ) { (settings, snapshot, perms), (running, a11yConnected, typingId), (oRat, aRat) ->
+    ) { (settings, snapshot, perms), (running, a11yConnected, typingId, imeConnected), (oRat, aRat) ->
         val status = when {
             running && settings.overlayVisible -> ServiceStatus.ACTIVE_VISIBLE
             running && !settings.overlayVisible -> ServiceStatus.ACTIVE_HIDDEN
@@ -82,7 +90,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             settings = settings,
             writerSnapshot = snapshot,
             permissions = perms.copy(
-                accessibilityEnabled = perms.accessibilityEnabled || a11yConnected
+                accessibilityEnabled = perms.accessibilityEnabled || a11yConnected,
+                imeSelected = perms.imeSelected || imeConnected,
+                imeEnabled = perms.imeEnabled || imeConnected
             ),
             serviceStatus = status,
             activeTypingButtonId = typingId,
@@ -174,7 +184,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun stopFloatingService() {
-        AutoWriterAccessibilityService.stopAll()
+        AutoWriterDispatcher.stopAll()
         FloatingOverlayService.sendAction(app, FloatingOverlayService.ACTION_STOP)
         viewModelScope.launch { repository.updateOverlayState(enabled = false, visible = true) }
     }
@@ -200,7 +210,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun stopAutoWritingImmediately() {
         engine.stopImmediately(recordPartial = true)
-        AutoWriterAccessibilityService.stopAll()
+        AutoWriterDispatcher.stopAll()
     }
 
     fun clearLabOutput() = engine.clearOutput()
@@ -218,6 +228,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     private fun readPermissions(context: Context): PermissionsSnapshot {
         val overlay = Settings.canDrawOverlays(context)
         val a11y = isAccessibilityServiceEnabled(context, AutoWriterAccessibilityService::class.java)
+        val (imeEnabled, imeSelected) = readImeStatus(context)
         val notifications = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             ContextCompat.checkSelfPermission(
                 context,
@@ -229,8 +240,29 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         return PermissionsSnapshot(
             overlayGranted = overlay,
             accessibilityEnabled = a11y,
+            imeEnabled = imeEnabled,
+            imeSelected = imeSelected,
             notificationsGranted = notifications
         )
+    }
+
+    private fun readImeStatus(context: Context): Pair<Boolean, Boolean> {
+        val expectedId = ComponentName(context, AutoWriterInputMethodService::class.java).flattenToShortString()
+        val expectedLong = ComponentName(context, AutoWriterInputMethodService::class.java).flattenToString()
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        val enabledList = runCatching { imm?.enabledInputMethodList.orEmpty() }.getOrDefault(emptyList())
+        val isEnabled = enabledList.any {
+            it.id.equals(expectedId, ignoreCase = true) ||
+                it.id.equals(expectedLong, ignoreCase = true) ||
+                it.packageName == context.packageName
+        }
+        val defaultIme = runCatching {
+            Settings.Secure.getString(context.contentResolver, Settings.Secure.DEFAULT_INPUT_METHOD)
+        }.getOrNull().orEmpty()
+        val isSelected = defaultIme.equals(expectedId, ignoreCase = true) ||
+            defaultIme.equals(expectedLong, ignoreCase = true) ||
+            defaultIme.startsWith("${context.packageName}/")
+        return isEnabled to isSelected
     }
 
     private fun isAccessibilityServiceEnabled(context: Context, serviceClass: Class<*>): Boolean {
@@ -248,4 +280,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         return false
     }
+
+    private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 }

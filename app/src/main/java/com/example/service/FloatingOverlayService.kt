@@ -9,6 +9,7 @@ import android.content.pm.ServiceInfo
 import android.content.res.Configuration
 import android.graphics.Color
 import android.graphics.PixelFormat
+import android.graphics.PorterDuff
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -21,6 +22,8 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
+import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
@@ -28,6 +31,7 @@ import androidx.core.app.ServiceCompat
 import com.example.FloatingAutoWriterApp
 import com.example.MainActivity
 import com.example.R
+import com.example.data.ButtonIcon
 import com.example.data.FloatingButtonProfile
 import com.example.data.WriterSettings
 import kotlinx.coroutines.CoroutineScope
@@ -42,12 +46,17 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 
 /**
- * Lightweight Foreground Service hosting MULTIPLE locked-position circular floating buttons
- * over all apps (Key-Mapper style).
+ * Lightweight Foreground Service hosting MULTIPLE locked-position floating buttons
+ * over all apps (Key Mapper style).
  *
- * ZERO copy/share popups: tapping any floating button immediately blasts its configured text
- * directly into the currently focused field via [AutoWriterAccessibilityService].
- * Tapping an active (pulsing) button immediately stops writing.
+ * Key capabilities:
+ * - True multi-touch via FLAG_SPLIT_TOUCH | FLAG_NOT_TOUCH_MODAL | FLAG_NOT_FOCUSABLE:
+ *   users can hold a finger anywhere else on the screen (e.g. a game joystick) while
+ *   simultaneously pressing and holding any floating button.
+ * - Zero-delay ACTION_DOWN dispatch through [AutoWriterDispatcher], prioritizing the
+ *   companion [AutoWriterInputMethodService] (background keyboard) with seamless
+ *   fallback to [AutoWriterAccessibilityService].
+ * - Renders crisp custom Minecraft-style vector icons (sword, plus, bolt) or short labels.
  */
 class FloatingOverlayService : Service() {
 
@@ -56,9 +65,12 @@ class FloatingOverlayService : Service() {
     private lateinit var container: com.example.AppContainer
 
     private data class OverlayEntry(
-        val view: TextView,
+        val root: FrameLayout,
+        val iconView: ImageView,
+        val labelView: TextView,
         val params: WindowManager.LayoutParams,
-        var profile: FloatingButtonProfile
+        var profile: FloatingButtonProfile,
+        var activePointerId: Int = MotionEvent.INVALID_POINTER_ID
     )
 
     private val overlays = linkedMapOf<String, OverlayEntry>()
@@ -85,7 +97,7 @@ class FloatingOverlayService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
-                AutoWriterAccessibilityService.stopAll()
+                AutoWriterDispatcher.stopAll()
                 serviceScope.launch {
                     container.settingsRepository.updateOverlayState(enabled = false, visible = true)
                     stopSelfSafely()
@@ -151,8 +163,8 @@ class FloatingOverlayService : Service() {
         serviceScope.launch {
             combine(
                 container.settingsRepository.settingsFlow,
-                AutoWriterAccessibilityService.activeButtonId,
-                AutoWriterAccessibilityService.isHoldMode
+                AutoWriterDispatcher.activeButtonId,
+                AutoWriterDispatcher.isHoldMode
             ) { settings, typingId, holdMode ->
                 Triple(settings, typingId, holdMode)
             }.collectLatest { (settings, typingId, holdMode) ->
@@ -180,17 +192,15 @@ class FloatingOverlayService : Service() {
         }
         val activeIds = enabledButtons.map { it.id }.toSet()
 
-        // Remove views for deleted or disabled buttons.
         val iterator = overlays.entries.iterator()
         while (iterator.hasNext()) {
             val (id, entry) = iterator.next()
             if (id !in activeIds) {
-                runCatching { windowManager.removeView(entry.view) }
+                runCatching { windowManager.removeView(entry.root) }
                 iterator.remove()
             }
         }
 
-        // Add or update views for active buttons.
         enabledButtons.forEach { profile ->
             val existing = overlays[profile.id]
             val isTyping = typingId == profile.id
@@ -200,8 +210,8 @@ class FloatingOverlayService : Service() {
                 val positionChanged = existing.profile.position != profile.position
                 val sizeChanged = existing.profile.sizeDp != profile.sizeDp
                 existing.profile = profile
-                styleButtonView(existing.view, profile, isTyping)
-                existing.view.visibility = View.VISIBLE
+                styleButtonView(existing, profile, isTyping)
+                existing.root.visibility = View.VISIBLE
                 if (sizeChanged) {
                     val newPx = dp(profile.sizeDp.coerceIn(FloatingButtonProfile.MIN_SIZE_DP, FloatingButtonProfile.MAX_SIZE_DP))
                     existing.params.width = newPx
@@ -220,54 +230,62 @@ class FloatingOverlayService : Service() {
         if (!canDrawOverlay()) return
 
         val sizePx = dp(profile.sizeDp.coerceIn(FloatingButtonProfile.MIN_SIZE_DP, FloatingButtonProfile.MAX_SIZE_DP))
-        val view = TextView(this).apply {
+        val root = FrameLayout(this).apply {
+            contentDescription = "${getString(R.string.cd_floating_button)} ${profile.displayBadge()}"
+            elevation = dp(6).toFloat()
+            isClickable = true
+            isFocusable = false
+        }
+
+        val iconView = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER
+            )
+        }
+
+        val labelView = TextView(this).apply {
             gravity = Gravity.CENTER
             includeFontPadding = false
             setTypeface(typeface, Typeface.BOLD)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-            contentDescription = "${getString(R.string.cd_floating_button)} ${profile.displayBadge()}"
-            elevation = dp(6).toFloat()
-
-            setOnTouchListener { v, event ->
-                when (event.actionMasked) {
-                    MotionEvent.ACTION_DOWN -> {
-                        v.animate().scaleX(0.90f).scaleY(0.90f).setDuration(60L).start()
-                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
-                        val currentProfile = overlays[profile.id]?.profile ?: profile
-                        handleButtonHoldStart(currentProfile)
-                        true
-                    }
-                    MotionEvent.ACTION_UP -> {
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(70L).start()
-                        AutoWriterAccessibilityService.stopAll()
-                        v.performClick()
-                        true
-                    }
-                    MotionEvent.ACTION_CANCEL -> {
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(70L).start()
-                        AutoWriterAccessibilityService.stopAll()
-                        true
-                    }
-                    else -> false
-                }
-            }
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                Gravity.CENTER
+            )
         }
-        styleButtonView(view, profile, isTyping)
+
+        root.addView(iconView)
+        root.addView(labelView)
 
         val params = WindowManager.LayoutParams(
             sizePx,
             sizePx,
             overlayWindowType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            OVERLAY_WINDOW_FLAGS,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
         }
 
+        val entry = OverlayEntry(
+            root = root,
+            iconView = iconView,
+            labelView = labelView,
+            params = params,
+            profile = profile
+        )
+
+        root.setOnTouchListener { v, event ->
+            handleMultiTouchEvent(entry, v, event)
+        }
+
+        styleButtonView(entry, profile, isTyping)
+
         try {
-            windowManager.addView(view, params)
-            val entry = OverlayEntry(view = view, params = params, profile = profile)
+            windowManager.addView(root, params)
             overlays[profile.id] = entry
             applyPosition(entry)
         } catch (_: Exception) {
@@ -275,56 +293,134 @@ class FloatingOverlayService : Service() {
         }
     }
 
-    private fun styleButtonView(view: TextView, profile: FloatingButtonProfile, isTyping: Boolean) {
+    /**
+     * Multi-touch aware touch listener: tracks a specific pointer ID so pressing or lifting
+     * another finger elsewhere on the screen (e.g. a joystick in a game) never blocks or
+     * prematurely cancels this floating button.
+     */
+    private fun handleMultiTouchEvent(
+        entry: OverlayEntry,
+        view: View,
+        event: MotionEvent
+    ): Boolean {
+        return when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (entry.activePointerId == MotionEvent.INVALID_POINTER_ID) {
+                    val idx = event.actionIndex
+                    entry.activePointerId = event.getPointerId(idx)
+                    view.animate().scaleX(0.88f).scaleY(0.88f).setDuration(55L).start()
+                    view.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                    handleButtonHoldStart(entry.profile)
+                }
+                true
+            }
+
+            MotionEvent.ACTION_POINTER_UP -> {
+                val idx = event.actionIndex
+                val pointerId = event.getPointerId(idx)
+                if (pointerId == entry.activePointerId) {
+                    releaseButton(entry, view)
+                }
+                true
+            }
+
+            MotionEvent.ACTION_UP -> {
+                releaseButton(entry, view)
+                view.performClick()
+                true
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                releaseButton(entry, view)
+                true
+            }
+
+            else -> true
+        }
+    }
+
+    private fun releaseButton(entry: OverlayEntry, view: View) {
+        entry.activePointerId = MotionEvent.INVALID_POINTER_ID
+        view.animate().scaleX(1f).scaleY(1f).setDuration(65L).start()
+        AutoWriterDispatcher.stopForButton(entry.profile.id)
+    }
+
+    private fun styleButtonView(
+        entry: OverlayEntry,
+        profile: FloatingButtonProfile,
+        isTyping: Boolean
+    ) {
         val accentColor = profile.colorHex.toInt()
         val fillColor = if (isTyping) accentColor else Color.parseColor("#EB262423")
-        val textColor = if (isTyping) Color.parseColor("#171615") else accentColor
+        val contentColor = if (isTyping) Color.parseColor("#171615") else accentColor
         val strokeColor = if (isTyping) Color.WHITE else accentColor
         val safeSize = profile.sizeDp.coerceIn(FloatingButtonProfile.MIN_SIZE_DP, FloatingButtonProfile.MAX_SIZE_DP)
+        val iconPadPx = dp((safeSize * 0.22f).toInt().coerceIn(7, 22))
         val scaledTextSp = (safeSize * 0.27f).coerceIn(11f, 24f)
 
-        view.text = when {
-            isTyping && isHoldTyping -> "⚡"
-            isTyping -> "■"
-            else -> profile.displayBadge()
-        }
-        view.setTextColor(textColor)
-        view.setTextSize(
-            TypedValue.COMPLEX_UNIT_SP,
-            when {
-                isTyping -> (scaledTextSp + 2f).coerceAtMost(26f)
-                profile.displayBadge().length >= 3 -> (scaledTextSp * 0.78f).coerceAtLeast(9.5f)
-                else -> scaledTextSp
-            }
-        )
-        // Sharp Minecraft-style beveled block floating key!
-        view.background = GradientDrawable().apply {
+        entry.root.background = GradientDrawable().apply {
             shape = GradientDrawable.RECTANGLE
             cornerRadius = dp(4).toFloat()
             setColor(fillColor)
             setStroke(dp(if (isTyping) 3 else 2), strokeColor)
         }
-    }
 
-    private fun handleButtonHoldStart(profile: FloatingButtonProfile) {
-        val dispatched = AutoWriterAccessibilityService.triggerContinuousHold(profile)
-        if (!dispatched) {
-            notifyAccessibilityMissing()
+        val iconRes = iconDrawableRes(profile.icon)
+        if (isTyping && isHoldTyping) {
+            entry.iconView.visibility = View.GONE
+            entry.labelView.visibility = View.VISIBLE
+            entry.labelView.text = "⚡"
+            entry.labelView.setTextColor(contentColor)
+            entry.labelView.setTextSize(TypedValue.COMPLEX_UNIT_SP, (scaledTextSp + 2f).coerceAtMost(26f))
+        } else if (iconRes != null) {
+            entry.labelView.visibility = View.GONE
+            entry.iconView.visibility = View.VISIBLE
+            entry.iconView.setPadding(iconPadPx, iconPadPx, iconPadPx, iconPadPx)
+            entry.iconView.setImageResource(iconRes)
+            entry.iconView.setColorFilter(contentColor, PorterDuff.Mode.SRC_IN)
+        } else {
+            entry.iconView.visibility = View.GONE
+            entry.labelView.visibility = View.VISIBLE
+            entry.labelView.text = if (isTyping) "■" else profile.displayBadge()
+            entry.labelView.setTextColor(contentColor)
+            entry.labelView.setTextSize(
+                TypedValue.COMPLEX_UNIT_SP,
+                when {
+                    isTyping -> (scaledTextSp + 2f).coerceAtMost(26f)
+                    profile.displayBadge().length >= 3 -> (scaledTextSp * 0.78f).coerceAtLeast(9.5f)
+                    else -> scaledTextSp
+                }
+            )
         }
     }
 
-    private fun notifyAccessibilityMissing() {
-        Toast.makeText(
-            this,
-            getString(R.string.a11y_required_toast),
-            Toast.LENGTH_LONG
-        ).show()
-        runCatching {
-            startActivity(
-                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun iconDrawableRes(icon: ButtonIcon): Int? = when (icon) {
+        ButtonIcon.SWORD -> R.drawable.ic_btn_sword
+        ButtonIcon.PLUS -> R.drawable.ic_btn_plus
+        ButtonIcon.BOLT -> R.drawable.ic_btn_bolt
+        ButtonIcon.NONE -> null
+    }
+
+    private fun handleButtonHoldStart(profile: FloatingButtonProfile) {
+        when (AutoWriterDispatcher.startContinuousHold(profile)) {
+            AutoWriterDispatcher.DispatchResult.STARTED_IME,
+            AutoWriterDispatcher.DispatchResult.STARTED_ACCESSIBILITY -> Unit
+
+            AutoWriterDispatcher.DispatchResult.NO_ENGINE_AVAILABLE -> {
+                Toast.makeText(
+                    this,
+                    getString(R.string.engine_required_toast),
+                    Toast.LENGTH_LONG
+                ).show()
+                runCatching {
+                    startActivity(
+                        Intent(this, MainActivity::class.java).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            putExtra(MainActivity.EXTRA_OPEN_TAB, MainActivity.TAB_SETTINGS)
+                        }
+                    )
                 }
-            )
+            }
         }
     }
 
@@ -339,17 +435,17 @@ class FloatingOverlayService : Service() {
             .toInt()
             .coerceIn(0, (screenH - sizePx).coerceAtLeast(0))
         runCatching {
-            windowManager.updateViewLayout(entry.view, entry.params)
+            windowManager.updateViewLayout(entry.root, entry.params)
         }
     }
 
     private fun setAllVisibility(visibility: Int) {
-        overlays.values.forEach { it.view.visibility = visibility }
+        overlays.values.forEach { it.root.visibility = visibility }
     }
 
     private fun removeAllOverlays() {
         overlays.values.forEach { entry ->
-            runCatching { windowManager.removeView(entry.view) }
+            runCatching { windowManager.removeView(entry.root) }
         }
         overlays.clear()
     }
@@ -469,6 +565,14 @@ class FloatingOverlayService : Service() {
         const val ACTION_SHOW = "com.example.floatingwriter.ACTION_SHOW"
         const val ACTION_HIDE = "com.example.floatingwriter.ACTION_HIDE"
         const val ACTION_STOP = "com.example.floatingwriter.ACTION_STOP"
+
+        // Simultaneous multi-touch flags: never steal focus, pass outside touches through,
+        // and split touch events independently across the overlay and underlying app/game.
+        const val OVERLAY_WINDOW_FLAGS: Int =
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_SPLIT_TOUCH or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
 
         private val _isServiceRunning = MutableStateFlow(false)
         val isServiceRunning: StateFlow<Boolean> = _isServiceRunning.asStateFlow()

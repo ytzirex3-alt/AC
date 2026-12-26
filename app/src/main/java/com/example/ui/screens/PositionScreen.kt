@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.FloatingPosition
 import com.example.ui.MainUiState
+import com.example.ui.components.ButtonGlyph
 import com.example.ui.components.ObsidianCard
 import com.example.ui.components.StatusPill
 import com.example.ui.theme.JetBrainsMonoFontFamily
@@ -250,11 +251,12 @@ fun PositionScreen(
                                         shadowElevation = if (isSelected) 8.dp else 2.dp
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
-                                            Text(
-                                                text = btn.displayBadge(),
-                                                color = if (isSelected) Color(0xFF171615) else accent,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = if (btn.displayBadge().length >= 3) 9.sp else 12.sp
+                                            ButtonGlyph(
+                                                icon = btn.icon,
+                                                fallbackLabel = btn.displayBadge(),
+                                                tint = if (isSelected) Color(0xFF171615) else accent,
+                                                iconModifier = Modifier.size((previewSize.value * 0.54f).dp),
+                                                textSize = if (btn.displayBadge().length >= 3) 9.sp else 12.sp
                                             )
                                         }
                                     }

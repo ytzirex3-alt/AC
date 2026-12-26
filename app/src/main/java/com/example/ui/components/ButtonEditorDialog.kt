@@ -49,6 +49,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.example.R
+import com.example.data.ButtonIcon
 import com.example.data.ButtonPalette
 import com.example.data.FloatingButtonProfile
 import com.example.data.RepeatSeparator
@@ -71,6 +72,7 @@ fun ButtonEditorDialog(
     var sizeDp by remember(initialProfile.id) { mutableIntStateOf(initialProfile.sizeDp) }
     var separator by remember(initialProfile.id) { mutableStateOf(initialProfile.separator) }
     var colorHex by remember(initialProfile.id) { mutableLongStateOf(initialProfile.colorHex) }
+    var selectedIcon by remember(initialProfile.id) { mutableStateOf(initialProfile.icon) }
     var appendMode by remember(initialProfile.id) { mutableStateOf(initialProfile.appendMode) }
 
     Dialog(
@@ -108,12 +110,66 @@ fun ButtonEditorDialog(
                         border = BorderStroke(2.dp, Color(colorHex))
                     ) {
                         Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = label.trim().take(3).ifEmpty { "A" },
-                                color = Color(colorHex),
-                                fontWeight = FontWeight.Bold,
-                                fontSize = (sizeDp * 0.25f).coerceIn(10f, 19f).sp
+                            ButtonGlyph(
+                                icon = selectedIcon,
+                                fallbackLabel = label.trim().take(3).ifEmpty { "A" },
+                                tint = Color(colorHex),
+                                iconModifier = Modifier.size((sizeDp * 0.56f).coerceIn(18f, 44f).dp),
+                                textSize = (sizeDp * 0.25f).coerceIn(10f, 19f).sp
                             )
+                        }
+                    }
+                }
+
+                // Button Icon Picker (Sword, Plus, Bolt, or Text)
+                Text(
+                    text = stringResource(R.string.label_button_icon),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    listOf(
+                        ButtonIcon.SWORD,
+                        ButtonIcon.PLUS,
+                        ButtonIcon.BOLT,
+                        ButtonIcon.NONE
+                    ).forEach { iconOption ->
+                        val isSelected = selectedIcon == iconOption
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(48.dp)
+                                .clickable { selectedIcon = iconOption }
+                                .testTag("editor_icon_${iconOption.id}"),
+                            shape = RoundedCornerShape(3.dp),
+                            color = if (isSelected) Color(colorHex) else MaterialTheme.colorScheme.surfaceContainerLowest,
+                            border = BorderStroke(
+                                width = if (isSelected) 2.dp else 1.dp,
+                                color = if (isSelected) Color.White else MaterialTheme.colorScheme.outlineVariant
+                            )
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center
+                            ) {
+                                ButtonGlyph(
+                                    icon = iconOption,
+                                    fallbackLabel = label.trim().take(3).ifEmpty { "A" },
+                                    tint = if (isSelected) Color(0xFF171615) else MaterialTheme.colorScheme.onSurface,
+                                    iconModifier = Modifier.size(20.dp),
+                                    textSize = 12.sp
+                                )
+                                Text(
+                                    text = stringResource(buttonIconLabelRes(iconOption)),
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (isSelected) Color(0xFF171615) else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1
+                                )
+                            }
                         }
                     }
                 }
@@ -373,6 +429,7 @@ fun ButtonEditorDialog(
                                     sizeDp = sizeDp,
                                     separator = separator,
                                     colorHex = colorHex,
+                                    icon = selectedIcon,
                                     appendMode = appendMode
                                 )
                             )

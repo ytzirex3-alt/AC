@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -63,6 +64,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.ButtonIcon
 import com.example.data.ButtonPalette
 import com.example.data.FloatingButtonProfile
 import com.example.ui.MainViewModel
@@ -92,6 +94,8 @@ class MainActivity : ComponentActivity() {
                         initialTab = pendingTab.intValue,
                         onOpenOverlaySettings = { openOverlayPermissionSettings() },
                         onOpenAccessibilitySettings = { openAccessibilitySettings() },
+                        onOpenImeSettings = { openImeSettings() },
+                        onShowImePicker = { showImePicker() },
                         onOpenAppNotificationSettings = { openNotificationSettings() }
                     )
                 }
@@ -121,6 +125,19 @@ class MainActivity : ComponentActivity() {
     private fun openAccessibilitySettings() {
         runCatching {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+    }
+
+    private fun openImeSettings() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_INPUT_METHOD_SETTINGS))
+        }
+    }
+
+    private fun showImePicker() {
+        runCatching {
+            val imm = getSystemService(INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showInputMethodPicker()
         }
     }
 
@@ -158,6 +175,8 @@ private fun FloatingAutoWriterRoot(
     initialTab: Int,
     onOpenOverlaySettings: () -> Unit,
     onOpenAccessibilitySettings: () -> Unit,
+    onOpenImeSettings: () -> Unit,
+    onShowImePicker: () -> Unit,
     onOpenAppNotificationSettings: () -> Unit
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -357,6 +376,10 @@ private fun FloatingAutoWriterRoot(
                             onHideFloating = { viewModel.hideFloatingButtons() },
                             onStopFloating = { viewModel.stopFloatingService() },
                             onRequestAccessibility = { viewModel.requestAccessibilityExplanation() },
+                            onConfigureIme = {
+                                if (uiState.permissions.imeEnabled) onShowImePicker()
+                                else onOpenImeSettings()
+                            },
                             onOpenPositionPicker = { btnId ->
                                 if (btnId != null) viewModel.selectButton(btnId)
                                 selectedTab = MainActivity.TAB_POSITION
@@ -373,6 +396,7 @@ private fun FloatingAutoWriterRoot(
                                     repeatCount = 1,
                                     speedCps = 600,
                                     colorHex = ButtonPalette.all[nextIndex % ButtonPalette.all.size],
+                                    icon = ButtonIcon.forIndex(nextIndex),
                                     position = FloatingButtonProfile.suggestedPositionForIndex(nextIndex)
                                 )
                                 editingProfile = newProfile to true
@@ -404,6 +428,8 @@ private fun FloatingAutoWriterRoot(
                             uiState = uiState,
                             onRequestOverlayPermission = { onOpenOverlaySettings() },
                             onRequestAccessibilityPermission = { viewModel.requestAccessibilityExplanation() },
+                            onOpenImeSettings = { onOpenImeSettings() },
+                            onShowImePicker = { onShowImePicker() },
                             onRequestNotificationPermission = {
                                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !uiState.permissions.notificationsGranted) {
                                     notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)

@@ -13,6 +13,19 @@ enum class SpeedUnit(val shortTag: String) {
     CHARS_PER_SEC("c/s")
 }
 
+enum class ButtonIcon(val id: String) {
+    SWORD("sword"),
+    PLUS("plus"),
+    BOLT("bolt"),
+    NONE("none");
+
+    companion object {
+        val primaryChoices: List<ButtonIcon> = listOf(SWORD, PLUS, BOLT)
+
+        fun forIndex(index: Int): ButtonIcon = primaryChoices[index % primaryChoices.size]
+    }
+}
+
 enum class ServiceStatus {
     STOPPED,
     ACTIVE_VISIBLE,
@@ -69,6 +82,7 @@ data class FloatingButtonProfile(
     val position: FloatingPosition = FloatingPosition(),
     val sizeDp: Int = DEFAULT_SIZE_DP,
     val colorHex: Long = ButtonPalette.GRASS,
+    val icon: ButtonIcon = ButtonIcon.NONE,
     val enabled: Boolean = true,
     val appendMode: Boolean = true,
     val pressEnterAfter: Boolean = false
@@ -125,6 +139,7 @@ data class FloatingButtonProfile(
             position = FloatingPosition(0.90f, 0.56f),
             sizeDp = DEFAULT_SIZE_DP,
             colorHex = ButtonPalette.GRASS,
+            icon = ButtonIcon.SWORD,
             enabled = true,
             appendMode = true,
             pressEnterAfter = false
