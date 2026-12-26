@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -34,6 +33,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -54,6 +54,7 @@ import com.example.R
 import com.example.data.ButtonPalette
 import com.example.data.FloatingButtonProfile
 import com.example.data.RepeatSeparator
+import com.example.data.SpeedUnit
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import kotlin.math.roundToInt
 
@@ -66,19 +67,12 @@ fun ButtonEditorDialog(
 ) {
     var label by remember(initialProfile.id) { mutableStateOf(initialProfile.label) }
     var text by remember(initialProfile.id) { mutableStateOf(initialProfile.text) }
-    var repeatCount by remember(initialProfile.id) { mutableStateOf(initialProfile.repeatCount) }
-    var showCustomRepeat by remember(initialProfile.id) {
-        mutableStateOf(initialProfile.repeatCount !in listOf(1, 2, 3))
-    }
-    var customRepeatText by remember(initialProfile.id) {
-        mutableStateOf(initialProfile.repeatCount.toString())
-    }
-    var speedCps by remember(initialProfile.id) { mutableStateOf(initialProfile.speedCps) }
-    var intervalMs by remember(initialProfile.id) { mutableLongStateOf(initialProfile.intervalDelayMs) }
+    var speedValue by remember(initialProfile.id) { mutableIntStateOf(initialProfile.speedCps) }
+    var speedText by remember(initialProfile.id) { mutableStateOf(initialProfile.speedCps.toString()) }
+    var speedUnit by remember(initialProfile.id) { mutableStateOf(initialProfile.speedUnit) }
     var separator by remember(initialProfile.id) { mutableStateOf(initialProfile.separator) }
     var colorHex by remember(initialProfile.id) { mutableLongStateOf(initialProfile.colorHex) }
     var appendMode by remember(initialProfile.id) { mutableStateOf(initialProfile.appendMode) }
-    var pressEnterAfter by remember(initialProfile.id) { mutableStateOf(initialProfile.pressEnterAfter) }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -107,7 +101,6 @@ fun ButtonEditorDialog(
                         text = stringResource(if (isNew) R.string.dialog_add_button else R.string.dialog_edit_button),
                         style = MaterialTheme.typography.titleLarge
                     )
-                    // Live floating orb preview
                     Surface(
                         modifier = Modifier.size(44.dp),
                         shape = CircleShape,
@@ -170,13 +163,13 @@ fun ButtonEditorDialog(
                     }
                 }
 
-                // Text to inject
+                // Text to write continuously while held
                 OutlinedTextField(
                     value = text,
                     onValueChange = { text = it },
                     label = { Text(stringResource(R.string.section_target_text)) },
                     placeholder = { Text(stringResource(R.string.hint_target_text)) },
-                    minLines = 3,
+                    minLines = 2,
                     maxLines = 5,
                     shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
@@ -184,65 +177,14 @@ fun ButtonEditorDialog(
                         .testTag("editor_text_input")
                 )
 
-                // Repeat count
-                Text(
-                    text = stringResource(R.string.section_repeat_count),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                // Separator between repeats
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     listOf(
-                        1 to R.string.repeat_once,
-                        2 to R.string.repeat_twice,
-                        3 to R.string.repeat_thrice
-                    ).forEach { (count, resId) ->
-                        FilterChip(
-                            selected = !showCustomRepeat && repeatCount == count,
-                            onClick = {
-                                showCustomRepeat = false
-                                repeatCount = count
-                            },
-                            label = { Text(stringResource(resId), maxLines = 1) },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    FilterChip(
-                        selected = showCustomRepeat,
-                        onClick = { showCustomRepeat = true },
-                        label = { Text(stringResource(R.string.repeat_custom), maxLines = 1) },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                if (showCustomRepeat) {
-                    OutlinedTextField(
-                        value = customRepeatText,
-                        onValueChange = { raw ->
-                            val clean = raw.filter { it.isDigit() }.take(4)
-                            customRepeatText = clean
-                            clean.toIntOrNull()?.let { value ->
-                                if (value in 1..1000) repeatCount = value
-                            }
-                        },
-                        label = { Text(stringResource(R.string.repeat_custom)) },
-                        singleLine = true,
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-
-                // Separator
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    listOf(
-                        RepeatSeparator.NEWLINE to R.string.separator_newline,
                         RepeatSeparator.SPACE to R.string.separator_space,
+                        RepeatSeparator.NEWLINE to R.string.separator_newline,
                         RepeatSeparator.NONE to R.string.separator_none
                     ).forEach { (sep, resId) ->
                         FilterChip(
@@ -254,66 +196,92 @@ fun ButtonEditorDialog(
                     }
                 }
 
-                // Speed slider
+                // Speed Unit selector (Words/sec vs Chars/sec)
+                Text(
+                    text = stringResource(R.string.section_speed_control),
+                    style = MaterialTheme.typography.titleMedium
+                )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Text(
-                        text = stringResource(R.string.section_speed_control),
-                        style = MaterialTheme.typography.labelMedium
+                    FilterChip(
+                        selected = speedUnit == SpeedUnit.WORDS_PER_SEC,
+                        onClick = { speedUnit = SpeedUnit.WORDS_PER_SEC },
+                        label = { Text(stringResource(R.string.speed_unit_words), maxLines = 1) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("speed_unit_words")
                     )
-                    Text(
-                        text = "$speedCps c/s",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary
+                    FilterChip(
+                        selected = speedUnit == SpeedUnit.CHARS_PER_SEC,
+                        onClick = { speedUnit = SpeedUnit.CHARS_PER_SEC },
+                        label = { Text(stringResource(R.string.speed_unit_chars), maxLines = 1) },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("speed_unit_chars")
                     )
                 }
-                Slider(
-                    value = speedCps.toFloat(),
-                    onValueChange = { speedCps = it.roundToInt().coerceIn(1, 1000) },
-                    valueRange = 1f..1000f
+
+                // Direct Custom Speed Numeric Field + Presets
+                OutlinedTextField(
+                    value = speedText,
+                    onValueChange = { raw ->
+                        val digits = raw.filter { it.isDigit() }.take(4)
+                        speedText = digits
+                        digits.toIntOrNull()?.let { v ->
+                            speedValue = v.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE)
+                        }
+                    },
+                    label = { Text(stringResource(R.string.label_custom_speed)) },
+                    suffix = {
+                        Text(
+                            text = speedUnit.shortTag,
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("editor_custom_speed_input")
                 )
+
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    listOf(30, 100, 300, 600, 1000).forEach { preset ->
+                    listOf(10, 30, 100, 300, 500, 600, 1000).forEach { preset ->
                         FilterChip(
-                            selected = speedCps == preset,
-                            onClick = { speedCps = preset },
-                            label = { Text("$preset", fontFamily = JetBrainsMonoFontFamily) }
+                            selected = speedValue == preset,
+                            onClick = {
+                                speedValue = preset
+                                speedText = preset.toString()
+                            },
+                            label = {
+                                Text("$preset", fontFamily = JetBrainsMonoFontFamily)
+                            },
+                            modifier = Modifier.testTag("editor_speed_preset_$preset")
                         )
                     }
                 }
 
-                // Interval delay
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = stringResource(R.string.label_interval_delay),
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                    Text(
-                        text = "$intervalMs ms",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        color = MaterialTheme.colorScheme.tertiary
-                    )
-                }
                 Slider(
-                    value = intervalMs.toFloat(),
+                    value = speedValue.coerceIn(1, 1000).toFloat(),
                     onValueChange = {
-                        intervalMs = ((it / 50f).roundToInt() * 50L).coerceIn(0L, 5000L)
+                        val v = it.roundToInt().coerceIn(1, 1000)
+                        speedValue = v
+                        speedText = v.toString()
                     },
-                    valueRange = 0f..5000f
+                    valueRange = 1f..1000f
                 )
 
-                // Append mode & Enter switches
+                // Append mode switch
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -328,19 +296,6 @@ fun ButtonEditorDialog(
                         )
                     }
                     Switch(checked = appendMode, onCheckedChange = { appendMode = it })
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        stringResource(R.string.label_press_enter),
-                        style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Switch(checked = pressEnterAfter, onCheckedChange = { pressEnterAfter = it })
                 }
 
                 Spacer(modifier = Modifier.height(4.dp))
@@ -360,17 +315,18 @@ fun ButtonEditorDialog(
                     }
                     Button(
                         onClick = {
+                            val finalSpeed = speedText.toIntOrNull()
+                                ?.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE)
+                                ?: speedValue.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE)
                             onSave(
                                 initialProfile.copy(
                                     label = label.trim().take(3).ifEmpty { "A" },
                                     text = text,
-                                    repeatCount = repeatCount,
-                                    speedCps = speedCps,
-                                    intervalDelayMs = intervalMs,
+                                    speedCps = finalSpeed,
+                                    speedUnit = speedUnit,
                                     separator = separator,
                                     colorHex = colorHex,
-                                    appendMode = appendMode,
-                                    pressEnterAfter = pressEnterAfter
+                                    appendMode = appendMode
                                 )
                             )
                         },

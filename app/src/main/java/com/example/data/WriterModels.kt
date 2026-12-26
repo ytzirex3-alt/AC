@@ -8,6 +8,11 @@ enum class RepeatSeparator(val token: String) {
     NONE("")
 }
 
+enum class SpeedUnit(val shortTag: String) {
+    WORDS_PER_SEC("w/s"),
+    CHARS_PER_SEC("c/s")
+}
+
 enum class ServiceStatus {
     STOPPED,
     ACTIVE_VISIBLE,
@@ -49,9 +54,10 @@ data class FloatingButtonProfile(
     val label: String = "1",
     val text: String = "",
     val repeatCount: Int = 1,
-    val speedCps: Int = 300,
-    val intervalDelayMs: Long = 100L,
-    val separator: RepeatSeparator = RepeatSeparator.NEWLINE,
+    val speedCps: Int = 30,
+    val speedUnit: SpeedUnit = SpeedUnit.WORDS_PER_SEC,
+    val intervalDelayMs: Long = 0L,
+    val separator: RepeatSeparator = RepeatSeparator.SPACE,
     val position: FloatingPosition = FloatingPosition(),
     val colorHex: Long = ButtonPalette.CYAN,
     val enabled: Boolean = true,
@@ -77,17 +83,33 @@ data class FloatingButtonProfile(
             .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 
+    fun effectiveCharsPerSecond(): Int {
+        val safeSpeed = speedCps.coerceIn(1, MAX_SPEED_VALUE)
+        return when (speedUnit) {
+            SpeedUnit.CHARS_PER_SEC -> safeSpeed
+            SpeedUnit.WORDS_PER_SEC -> {
+                val unitLen = (text.length + separator.token.length).coerceAtLeast(1)
+                (safeSpeed.toLong() * unitLen).coerceAtMost(200_000L).toInt()
+            }
+        }
+    }
+
+    fun speedBadge(): String = "$speedCps ${speedUnit.shortTag}"
+
     fun displayBadge(): String = label.trim().take(3).ifEmpty { "A" }
 
     companion object {
+        const val MAX_SPEED_VALUE = 2000
+
         fun defaultProfile(): FloatingButtonProfile = FloatingButtonProfile(
             id = "default_btn_1",
             label = "1",
             text = "مرحباً!",
             repeatCount = 1,
-            speedCps = 500,
-            intervalDelayMs = 100L,
-            separator = RepeatSeparator.NEWLINE,
+            speedCps = 30,
+            speedUnit = SpeedUnit.WORDS_PER_SEC,
+            intervalDelayMs = 0L,
+            separator = RepeatSeparator.SPACE,
             position = FloatingPosition(0.90f, 0.56f),
             colorHex = ButtonPalette.CYAN,
             enabled = true,
@@ -129,7 +151,7 @@ data class AutoWriteSnapshot(
     val totalTargetChars: Int = 0,
     val currentRepeat: Int = 0,
     val totalRepeats: Int = 1,
-    val targetCps: Int = 300,
+    val targetCps: Int = 30,
     val measuredCps: Double = 0.0,
     val peakCps: Double = 0.0,
     val elapsedMs: Long = 0L,

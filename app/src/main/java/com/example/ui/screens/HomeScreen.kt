@@ -467,7 +467,7 @@ private fun FloatingButtonProfileCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "×${profile.repeatCount} • ${profile.speedCps} c/s",
+                        text = profile.speedBadge(),
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 11.sp,
                         color = accent

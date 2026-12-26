@@ -18,7 +18,8 @@
     <string name="a11y_required_toast">فعّل خدمة الكتابة المباشرة (Accessibility) أولاً من الإعدادات</string>
     <string name="a11y_no_target_toast">اضغط داخل حقل كتابة أولاً ثم اضغط الزر العائم</string>
     <string name="a11y_blocked_toast">هذا الحقل لا يسمح بالإدخال المباشر</string>
-    <string name="a11y_tap_hint">لمسة سريعة للكتابة المحددة • اضغط مطولاً للكتابة السريعة المستمرة حتى ترفع إصبعك</string>
+    <string name="a11y_buffer_limit_toast">تم الوصول للحد الآمن لحجم النص في الحقل</string>
+    <string name="a11y_tap_hint">اضغط واستمر على الزر للكتابة المتواصلة • ارفع إصبعك للتوقف الفوري</string>
 
     <!-- Service & Status -->
     <string name="service_status_active">الأزرار نشطة</string>
@@ -65,7 +66,10 @@
     <string name="repeat_twice">مرتان</string>
     <string name="repeat_thrice">3 مرات</string>
     <string name="repeat_custom">مخصص</string>
-    <string name="section_speed_control">سرعة الكتابة (حرف/ثانية)</string>
+    <string name="section_speed_control">سرعة الكتابة</string>
+    <string name="speed_unit_words">كلمة / ثانية</string>
+    <string name="speed_unit_chars">حرف / ثانية</string>
+    <string name="label_custom_speed">سرعة مخصصة (1–2000)</string>
     <string name="label_interval_delay">الفاصل الزمني بين التكرارات</string>
     <string name="label_separator">الفاصل بين النصوص</string>
     <string name="separator_newline">سطر جديد</string>

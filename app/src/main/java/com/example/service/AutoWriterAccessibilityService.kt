@@ -9,6 +9,7 @@ import android.widget.Toast
 import com.example.FloatingAutoWriterApp
 import com.example.R
 import com.example.data.FloatingButtonProfile
+import com.example.data.SpeedUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,14 +23,14 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.max
-import kotlin.math.roundToInt
 
 /**
- * Real Android AccessibilityService that injects text directly into the currently
- * focused editable text field in ANY app without opening Gboard or any soft keyboard.
+ * Real Android AccessibilityService for instant press-and-hold continuous writing.
  *
- * Uses high-precision adaptive batching (ACTION_SET_TEXT) to reach up to 1,000 chars/sec
- * when supported by the device and target app.
+ * The moment the user presses down on a floating button, text streams continuously
+ * into the focused input field at the EXACT user-configured speed (either words/sec
+ * or chars/sec — e.g. 30, 500, 600, or any custom value up to 2000).
+ * The moment the user lifts their finger, writing stops instantaneously.
  */
 class AutoWriterAccessibilityService : AccessibilityService() {
 
@@ -45,9 +46,7 @@ class AutoWriterAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
-        if (event.packageName?.toString() == packageName) {
-            return
-        }
+        if (event.packageName?.toString() == packageName) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
             AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED -> {
@@ -81,20 +80,7 @@ class AutoWriterAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    fun triggerButton(profile: FloatingButtonProfile) {
-        // Toggle behavior: tapping the active button immediately stops it.
-        if (_activeButtonId.value == profile.id && activeJob?.isActive == true) {
-            stopTypingNow()
-            return
-        }
-        startTypingSession(profile = profile, continuousHold = false)
-    }
-
     fun startContinuousHold(profile: FloatingButtonProfile) {
-        startTypingSession(profile = profile, continuousHold = true)
-    }
-
-    private fun startTypingSession(profile: FloatingButtonProfile, continuousHold: Boolean) {
         stopTypingNow()
 
         if (profile.text.isEmpty()) {
@@ -109,7 +95,6 @@ class AutoWriterAccessibilityService : AccessibilityService() {
             return
         }
 
-        // Preserve existing real text (never copy hint/placeholder text).
         val baseExisting = if (profile.appendMode) {
             val isHint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 targetNode.isShowingHintText
@@ -121,116 +106,140 @@ class AutoWriterAccessibilityService : AccessibilityService() {
             ""
         }
 
+        val exactSpeed = profile.speedCps.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE)
+        val sepToken = profile.separator.token
+        val textUnit = profile.text
+        val speedUnit = profile.speedUnit
+
         _activeButtonId.value = profile.id
-        _isHoldMode.value = continuousHold
+        _isHoldMode.value = true
         _lastError.value = null
         _liveMeasuredCps.value = 0.0
 
-        val clampedRepeat = profile.repeatCount.coerceIn(1, 1000)
-        // Hold-to-write uses turbo speed (at least 850 c/s, up to 1000 c/s) for blazing output.
-        val clampedSpeed = if (continuousHold) {
-            max(profile.speedCps, 850).coerceIn(1, 1000)
-        } else {
-            profile.speedCps.coerceIn(1, 1000)
-        }
-        val clampedInterval = if (continuousHold) {
-            profile.intervalDelayMs.coerceIn(0L, 400L)
-        } else {
-            profile.intervalDelayMs.coerceIn(0L, 10000L)
-        }
-        val sepToken = profile.separator.token
-
         activeJob = serviceScope.launch {
             val buffer = StringBuilder(baseExisting)
-            var totalInserted = 0
+            var totalInsertedChars = 0
             var activeTypingNanos = 0L
             var peakCps = 0.0
+            var firstUnit = true
+            var charCursor = 0
+            var carry = 0.0
+            var lastTickNanos = System.nanoTime()
 
+            // Emit immediately on the very first press so there is zero perceived delay.
             try {
+                if (buffer.length < MAX_BUFFER_CHARS) {
+                    val immediateChunk = when (speedUnit) {
+                        SpeedUnit.WORDS_PER_SEC -> {
+                            firstUnit = false
+                            textUnit
+                        }
+                        SpeedUnit.CHARS_PER_SEC -> {
+                            val firstLen = if (exactSpeed >= 60) {
+                                (exactSpeed / 60).coerceAtLeast(1).coerceAtMost(textUnit.length)
+                            } else {
+                                1
+                            }
+                            charCursor = firstLen % textUnit.length
+                            textUnit.substring(0, firstLen)
+                        }
+                    }
+                    buffer.append(immediateChunk)
+                    totalInsertedChars += immediateChunk.length
+                    val ok = applyTextToNode(targetNode, buffer.toString())
+                    if (!ok) {
+                        val err = getString(R.string.a11y_blocked_toast)
+                        _lastError.value = err
+                        showToast(err)
+                        return@launch
+                    }
+                }
+
+                // ~16ms frame tick (60 Hz) batches updates cleanly so even 500–600 words/sec
+                // runs smoothly with one IPC call per frame instead of blocking the UI thread.
                 val frameTickMs = when {
-                    clampedSpeed <= 25 -> max(16L, (1000L / clampedSpeed).coerceAtMost(1000L))
+                    speedUnit == SpeedUnit.WORDS_PER_SEC && exactSpeed <= 20 ->
+                        max(16L, (1000L / exactSpeed).coerceAtMost(1000L))
+                    speedUnit == SpeedUnit.CHARS_PER_SEC && exactSpeed <= 25 ->
+                        max(16L, (1000L / exactSpeed).coerceAtMost(1000L))
                     else -> 16L
                 }
 
-                var repeatIndex = 0
-                while (isActive && (continuousHold || repeatIndex < clampedRepeat)) {
-                    if (repeatIndex > 0 && clampedInterval > 0L) {
-                        delay(clampedInterval)
+                while (isActive) {
+                    delay(frameTickMs)
+                    if (!isActive) break
+
+                    val nowNanos = System.nanoTime()
+                    val deltaNanos = (nowNanos - lastTickNanos).coerceAtLeast(1_000_000L)
+                    lastTickNanos = nowNanos
+                    activeTypingNanos += deltaNanos
+
+                    carry += exactSpeed * (deltaNanos / 1_000_000_000.0)
+                    val emitCount = carry.toInt()
+                    if (emitCount <= 0) continue
+                    carry -= emitCount
+
+                    if (buffer.length >= MAX_BUFFER_CHARS) {
+                        showToast(getString(R.string.a11y_buffer_limit_toast))
+                        break
                     }
 
-                    val chunk = if (repeatIndex > 0 && sepToken.isNotEmpty()) {
-                        sepToken + profile.text
-                    } else {
-                        profile.text
-                    }
-
-                    var cursor = 0
-                    var carryChars = 0.0
-                    var lastTickNanos = System.nanoTime()
-
-                    while (cursor < chunk.length && isActive) {
-                        delay(frameTickMs)
-                        val nowNanos = System.nanoTime()
-                        val deltaNanos = (nowNanos - lastTickNanos).coerceAtLeast(1_000_000L)
-                        lastTickNanos = nowNanos
-                        activeTypingNanos += deltaNanos
-
-                        carryChars += clampedSpeed * (deltaNanos / 1_000_000_000.0)
-                        val maxBurst = max(1, (clampedSpeed * 0.15).roundToInt())
-                        if (carryChars > maxBurst * 1.5) {
-                            carryChars = maxBurst.toDouble()
+                    val batch = StringBuilder()
+                    when (speedUnit) {
+                        SpeedUnit.WORDS_PER_SEC -> {
+                            val safeWords = emitCount.coerceAtMost(MAX_WORDS_PER_FRAME)
+                            repeat(safeWords) {
+                                if (buffer.length + batch.length + sepToken.length + textUnit.length > MAX_BUFFER_CHARS) {
+                                    return@repeat
+                                }
+                                if (!firstUnit && sepToken.isNotEmpty()) {
+                                    batch.append(sepToken)
+                                }
+                                firstUnit = false
+                                batch.append(textUnit)
+                            }
                         }
 
-                        val emitCount = carryChars.toInt()
-                            .coerceAtLeast(1)
-                            .coerceAtMost(chunk.length - cursor)
-
-                        carryChars = (carryChars - emitCount).coerceAtLeast(0.0)
-                        val slice = chunk.substring(cursor, cursor + emitCount)
-                        buffer.append(slice)
-                        cursor += emitCount
-                        totalInserted += emitCount
-
-                        val liveNode = resolveTargetEditableNode() ?: targetNode
-                        val applied = applyTextToNode(liveNode, buffer.toString())
-                        if (!applied) {
-                            val err = getString(R.string.a11y_blocked_toast)
-                            _lastError.value = err
-                            showToast(err)
-                            return@launch
-                        }
-
-                        val seconds = activeTypingNanos / 1_000_000_000.0
-                        if (seconds > 0.01) {
-                            val measured = (totalInserted / seconds).coerceAtMost(clampedSpeed * 1.35)
-                            _liveMeasuredCps.value = measured
-                            if (measured > peakCps) peakCps = measured
+                        SpeedUnit.CHARS_PER_SEC -> {
+                            val stream = if (sepToken.isNotEmpty()) textUnit + sepToken else textUnit
+                            val safeChars = emitCount.coerceAtMost(MAX_BUFFER_CHARS - buffer.length)
+                            repeat(safeChars) {
+                                batch.append(stream[charCursor])
+                                charCursor = (charCursor + 1) % stream.length
+                            }
                         }
                     }
-                    repeatIndex++
-                }
 
-                if (!continuousHold && profile.pressEnterAfter && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    if (batch.isEmpty()) continue
+                    buffer.append(batch)
+                    totalInsertedChars += batch.length
+
                     val liveNode = resolveTargetEditableNode() ?: targetNode
-                    runCatching {
-                        liveNode.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+                    val applied = applyTextToNode(liveNode, buffer.toString())
+                    if (!applied) {
+                        val err = getString(R.string.a11y_blocked_toast)
+                        _lastError.value = err
+                        showToast(err)
+                        return@launch
+                    }
+
+                    val seconds = activeTypingNanos / 1_000_000_000.0
+                    if (seconds > 0.01) {
+                        val measured = totalInsertedChars / seconds
+                        _liveMeasuredCps.value = measured
+                        if (measured > peakCps) peakCps = measured
                     }
                 }
-
-                val app = application as? FloatingAutoWriterApp
-                app?.container?.settingsRepository?.recordWriteSession(
-                    totalInserted.toLong(),
-                    peakCps
-                )
             } catch (_: CancellationException) {
-                if (totalInserted > 0) {
+                // Expected immediately on finger release (ACTION_UP / ACTION_CANCEL).
+            } finally {
+                if (totalInsertedChars > 0) {
                     val app = application as? FloatingAutoWriterApp
                     app?.container?.settingsRepository?.recordWriteSession(
-                        totalInserted.toLong(),
+                        totalInsertedChars.toLong(),
                         peakCps
                     )
                 }
-            } finally {
                 _activeButtonId.value = null
                 _isHoldMode.value = false
                 _liveMeasuredCps.value = 0.0
@@ -286,28 +295,21 @@ class AutoWriterAccessibilityService : AccessibilityService() {
     }
 
     private fun findEditableNodeInActiveWindows(): AccessibilityNodeInfo? {
-        // 1. Check rootInActiveWindow focused input
         runCatching {
             rootInActiveWindow?.let { root ->
                 if (root.packageName?.toString() != packageName) {
                     val inputFocus = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-                    if (inputFocus != null && inputFocus.isEditable) {
-                        return inputFocus
-                    }
+                    if (inputFocus != null && inputFocus.isEditable) return inputFocus
                     findFirstFocusedEditable(root)?.let { return it }
                 }
             }
         }
-
-        // 2. Scan all interactive windows (helps split-screen, chat bubbles, dialogs)
         runCatching {
             windows?.forEach { window ->
                 val root = window.root ?: return@forEach
                 if (root.packageName?.toString() == packageName) return@forEach
                 val inputFocus = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-                if (inputFocus != null && inputFocus.isEditable) {
-                    return inputFocus
-                }
+                if (inputFocus != null && inputFocus.isEditable) return inputFocus
                 findFirstFocusedEditable(root)?.let { return it }
             }
         }
@@ -330,6 +332,10 @@ class AutoWriterAccessibilityService : AccessibilityService() {
     }
 
     companion object {
+        // Guard against Android Binder ~1MB TransactionTooLargeException during long high-speed holds.
+        private const val MAX_BUFFER_CHARS = 180_000
+        private const val MAX_WORDS_PER_FRAME = 120
+
         @Volatile
         private var instance: AutoWriterAccessibilityService? = null
 
@@ -347,12 +353,6 @@ class AutoWriterAccessibilityService : AccessibilityService() {
 
         private val _lastError = MutableStateFlow<String?>(null)
         val lastError: StateFlow<String?> = _lastError.asStateFlow()
-
-        fun triggerButton(profile: FloatingButtonProfile): Boolean {
-            val service = instance ?: return false
-            service.triggerButton(profile)
-            return true
-        }
 
         fun triggerContinuousHold(profile: FloatingButtonProfile): Boolean {
             val service = instance ?: return false

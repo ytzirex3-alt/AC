@@ -72,7 +72,7 @@ class SettingsRepository(private val context: Context) {
             val normalized = profile.copy(
                 label = profile.displayBadge(),
                 repeatCount = profile.repeatCount.coerceIn(1, 1000),
-                speedCps = profile.speedCps.coerceIn(1, 1000),
+                speedCps = profile.speedCps.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE),
                 intervalDelayMs = profile.intervalDelayMs.coerceIn(0L, 10000L),
                 position = profile.position.clamped()
             )
@@ -165,6 +165,7 @@ class SettingsRepository(private val context: Context) {
                 .put("text", b.text)
                 .put("repeatCount", b.repeatCount)
                 .put("speedCps", b.speedCps)
+                .put("speedUnit", b.speedUnit.name)
                 .put("intervalDelayMs", b.intervalDelayMs)
                 .put("separator", b.separator.name)
                 .put("posX", b.position.xFraction.toDouble())
@@ -185,17 +186,21 @@ class SettingsRepository(private val context: Context) {
             buildList {
                 for (i in 0 until arr.length()) {
                     val obj = arr.optJSONObject(i) ?: continue
-                    val rawSep = obj.optString("separator", RepeatSeparator.NEWLINE.name)
+                    val rawSep = obj.optString("separator", RepeatSeparator.SPACE.name)
                     val sep = runCatching { RepeatSeparator.valueOf(rawSep) }
-                        .getOrDefault(RepeatSeparator.NEWLINE)
+                        .getOrDefault(RepeatSeparator.SPACE)
+                    val rawUnit = obj.optString("speedUnit", SpeedUnit.WORDS_PER_SEC.name)
+                    val unit = runCatching { SpeedUnit.valueOf(rawUnit) }
+                        .getOrDefault(SpeedUnit.WORDS_PER_SEC)
                     add(
                         FloatingButtonProfile(
                             id = obj.optString("id").ifBlank { "btn_$i" },
                             label = obj.optString("label", "${i + 1}").take(3),
                             text = obj.optString("text", ""),
                             repeatCount = obj.optInt("repeatCount", 1).coerceIn(1, 1000),
-                            speedCps = obj.optInt("speedCps", 500).coerceIn(1, 1000),
-                            intervalDelayMs = obj.optLong("intervalDelayMs", 100L).coerceIn(0L, 10000L),
+                            speedCps = obj.optInt("speedCps", 30).coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE),
+                            speedUnit = unit,
+                            intervalDelayMs = obj.optLong("intervalDelayMs", 0L).coerceIn(0L, 10000L),
                             separator = sep,
                             position = FloatingPosition(
                                 xFraction = obj.optDouble("posX", 0.90).toFloat(),

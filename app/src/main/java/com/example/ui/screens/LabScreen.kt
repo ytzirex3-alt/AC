@@ -178,7 +178,7 @@ fun LabScreen(
                         },
                         label = {
                             Text(
-                                text = "${btn.displayBadge()} • ${btn.speedCps} c/s",
+                                text = "${btn.displayBadge()} • ${btn.speedBadge()}",
                                 fontFamily = JetBrainsMonoFontFamily,
                                 fontSize = 12.sp
                             )

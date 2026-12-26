@@ -64,7 +64,8 @@ class FloatingAutoWriterRobolectricTest {
             label = "A",
             text = "Hello fast",
             repeatCount = 2,
-            speedCps = 900,
+            speedCps = 500,
+            speedUnit = com.example.data.SpeedUnit.WORDS_PER_SEC,
             position = FloatingPosition(0.15f, 0.25f),
             colorHex = ButtonPalette.EMERALD
         )
@@ -73,7 +74,8 @@ class FloatingAutoWriterRobolectricTest {
             label = "B",
             text = "Second macro",
             repeatCount = 5,
-            speedCps = 1000,
+            speedCps = 600,
+            speedUnit = com.example.data.SpeedUnit.CHARS_PER_SEC,
             position = FloatingPosition(0.85f, 0.72f),
             colorHex = ButtonPalette.CORAL
         )
@@ -90,8 +92,11 @@ class FloatingAutoWriterRobolectricTest {
         assertNotNull(loadedB)
         assertEquals(0.22f, loadedA!!.position.xFraction, 0.001f)
         assertEquals(0.44f, loadedA.position.yFraction, 0.001f)
+        assertEquals(500, loadedA.speedCps)
+        assertEquals(com.example.data.SpeedUnit.WORDS_PER_SEC, loadedA.speedUnit)
         assertEquals(0.85f, loadedB!!.position.xFraction, 0.001f)
-        assertEquals(1000, loadedB.speedCps)
+        assertEquals(600, loadedB.speedCps)
+        assertEquals(com.example.data.SpeedUnit.CHARS_PER_SEC, loadedB.speedUnit)
 
         repo.deleteButton("btn_alpha")
         assertTrue(repo.getSnapshot().buttons.none { it.id == "btn_alpha" })

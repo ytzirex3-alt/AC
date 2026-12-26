@@ -187,8 +187,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
         engine.start(
             text = button.text,
-            repeatCount = button.repeatCount,
-            speedCps = button.speedCps,
+            repeatCount = button.repeatCount.coerceAtLeast(1),
+            speedCps = button.effectiveCharsPerSecond().coerceIn(1, 1000),
             intervalDelayMs = button.intervalDelayMs,
             separator = button.separator
         )

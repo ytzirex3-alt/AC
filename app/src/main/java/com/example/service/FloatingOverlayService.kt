@@ -12,9 +12,7 @@ import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
-import android.os.Handler
 import android.os.IBinder
-import android.os.Looper
 import android.provider.Settings
 import android.util.DisplayMetrics
 import android.util.TypedValue
@@ -64,7 +62,6 @@ class FloatingOverlayService : Service() {
     )
 
     private val overlays = linkedMapOf<String, OverlayEntry>()
-    private val holdHandler = Handler(Looper.getMainLooper())
     private var latestSettings: WriterSettings = WriterSettings()
     private var isButtonsVisible: Boolean = true
     private var activeTypingId: String? = null
@@ -225,43 +222,24 @@ class FloatingOverlayService : Service() {
             contentDescription = "${getString(R.string.cd_floating_button)} ${profile.displayBadge()}"
             elevation = dp(6).toFloat()
 
-            var holdTriggered = false
-            val holdRunnable = Runnable {
-                holdTriggered = true
-                performHapticFeedback(HapticFeedbackConstants.LONG_PRESS)
-                val currentProfile = overlays[profile.id]?.profile ?: profile
-                handleButtonHoldStart(currentProfile)
-            }
-
             setOnTouchListener { v, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
-                        holdTriggered = false
-                        holdHandler.removeCallbacks(holdRunnable)
-                        holdHandler.postDelayed(holdRunnable, HOLD_THRESHOLD_MS)
-                        v.animate().scaleX(0.92f).scaleY(0.92f).setDuration(80L).start()
+                        v.animate().scaleX(0.90f).scaleY(0.90f).setDuration(60L).start()
+                        performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)
+                        val currentProfile = overlays[profile.id]?.profile ?: profile
+                        handleButtonHoldStart(currentProfile)
                         true
                     }
                     MotionEvent.ACTION_UP -> {
-                        holdHandler.removeCallbacks(holdRunnable)
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(90L).start()
-                        if (holdTriggered) {
-                            holdTriggered = false
-                            AutoWriterAccessibilityService.stopAll()
-                        } else {
-                            v.performClick()
-                            val currentProfile = overlays[profile.id]?.profile ?: profile
-                            handleButtonTap(currentProfile)
-                        }
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(70L).start()
+                        AutoWriterAccessibilityService.stopAll()
+                        v.performClick()
                         true
                     }
                     MotionEvent.ACTION_CANCEL -> {
-                        holdHandler.removeCallbacks(holdRunnable)
-                        v.animate().scaleX(1f).scaleY(1f).setDuration(90L).start()
-                        if (holdTriggered) {
-                            holdTriggered = false
-                            AutoWriterAccessibilityService.stopAll()
-                        }
+                        v.animate().scaleX(1f).scaleY(1f).setDuration(70L).start()
+                        AutoWriterAccessibilityService.stopAll()
                         true
                     }
                     else -> false
@@ -325,13 +303,6 @@ class FloatingOverlayService : Service() {
         }
     }
 
-    private fun handleButtonTap(profile: FloatingButtonProfile) {
-        val dispatched = AutoWriterAccessibilityService.triggerButton(profile)
-        if (!dispatched) {
-            notifyAccessibilityMissing()
-        }
-    }
-
     private fun notifyAccessibilityMissing() {
         Toast.makeText(
             this,
@@ -367,7 +338,6 @@ class FloatingOverlayService : Service() {
     }
 
     private fun removeAllOverlays() {
-        holdHandler.removeCallbacksAndMessages(null)
         overlays.values.forEach { entry ->
             runCatching { windowManager.removeView(entry.view) }
         }
@@ -490,7 +460,6 @@ class FloatingOverlayService : Service() {
         const val ACTION_HIDE = "com.example.floatingwriter.ACTION_HIDE"
         const val ACTION_STOP = "com.example.floatingwriter.ACTION_STOP"
         private const val BUTTON_SIZE_DP = 48
-        private const val HOLD_THRESHOLD_MS = 200L
 
         private val _isServiceRunning = MutableStateFlow(false)
         val isServiceRunning: StateFlow<Boolean> = _isServiceRunning.asStateFlow()
