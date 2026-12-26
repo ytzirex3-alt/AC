@@ -197,9 +197,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
         val cycleText = sequence.joinToString(button.separator.token)
+        val effectiveRepeats = if (button.writeMode == com.example.data.ButtonWriteMode.SERIES) {
+            1
+        } else {
+            button.repeatCount.coerceAtLeast(1)
+        }
         engine.start(
             text = cycleText,
-            repeatCount = button.repeatCount.coerceAtLeast(1),
+            repeatCount = effectiveRepeats,
             speedCps = button.effectiveCharsPerSecond().coerceIn(1, 1000),
             intervalDelayMs = button.intervalDelayMs,
             separator = button.separator

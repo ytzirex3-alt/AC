@@ -187,26 +187,30 @@ class AutoWriterInputMethodService : InputMethodService() {
         val exactSpeed = profile.speedCps.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE)
         val sepToken = profile.separator.token
         val speedUnit = profile.speedUnit
+        val runOnce = profile.writeMode == com.example.data.ButtonWriteMode.SERIES
         val rotatingStream = buildString {
             sequence.forEachIndexed { idx, item ->
                 if (idx > 0 && sepToken.isNotEmpty()) append(sepToken)
                 append(item)
             }
-            if (sepToken.isNotEmpty()) append(sepToken)
+            if (!runOnce && sepToken.isNotEmpty()) append(sepToken)
         }.ifEmpty { sequence.first() }
 
         var firstUnit = true
         var seqCursor = 0
         var charCursor = 0
         var totalInsertedChars = 0
+        var finishedOnce = false
 
         // Fire the very first step/burst synchronously if an InputConnection is already open (zero latency).
         if (initialIc != null) {
             val immediateChunk = when (speedUnit) {
                 SpeedUnit.WORDS_PER_SEC -> {
                     val step = sequence[seqCursor]
-                    seqCursor = (seqCursor + 1) % sequence.size
+                    seqCursor += 1
+                    if (!runOnce) seqCursor %= sequence.size
                     firstUnit = false
+                    if (runOnce && seqCursor >= sequence.size) finishedOnce = true
                     step
                 }
                 SpeedUnit.CHARS_PER_SEC -> {
@@ -215,12 +219,20 @@ class AutoWriterInputMethodService : InputMethodService() {
                     } else {
                         1
                     }
-                    charCursor = firstLen % rotatingStream.length
+                    charCursor = if (runOnce) firstLen else firstLen % rotatingStream.length
+                    if (runOnce && charCursor >= rotatingStream.length) finishedOnce = true
                     rotatingStream.substring(0, firstLen)
                 }
             }
             if (injectViaConnection(initialIc, immediateChunk) || sendTextAsKeyEvents(initialIc, immediateChunk)) {
                 totalInsertedChars += immediateChunk.length
+            }
+            if (finishedOnce) {
+                if (profile.pressEnterAfter) {
+                    runCatching { sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
+                }
+                resetActiveState()
+                return true
             }
         }
 
@@ -266,25 +278,44 @@ class AutoWriterInputMethodService : InputMethodService() {
                         SpeedUnit.WORDS_PER_SEC -> {
                             val safeWords = emitCount.coerceAtMost(MAX_WORDS_PER_FRAME)
                             repeat(safeWords) {
+                                if (runOnce && seqCursor >= sequence.size) return@repeat
                                 if (!firstUnit && sepToken.isNotEmpty()) {
                                     batch.append(sepToken)
                                 }
                                 firstUnit = false
                                 batch.append(sequence[seqCursor])
-                                seqCursor = (seqCursor + 1) % sequence.size
+                                seqCursor += 1
+                                if (!runOnce) {
+                                    seqCursor %= sequence.size
+                                }
                             }
                         }
 
                         SpeedUnit.CHARS_PER_SEC -> {
-                            val safeChars = emitCount.coerceAtMost(MAX_CHARS_PER_FRAME)
+                            val maxCount = if (runOnce) {
+                                (rotatingStream.length - charCursor).coerceAtLeast(0).coerceAtMost(MAX_CHARS_PER_FRAME)
+                            } else {
+                                MAX_CHARS_PER_FRAME
+                            }
+                            val safeChars = emitCount.coerceAtMost(maxCount)
                             repeat(safeChars) {
                                 batch.append(rotatingStream[charCursor])
-                                charCursor = (charCursor + 1) % rotatingStream.length
+                                charCursor += 1
+                                if (!runOnce) {
+                                    charCursor %= rotatingStream.length
+                                }
                             }
                         }
                     }
 
-                    if (batch.isEmpty()) continue
+                    if (batch.isEmpty()) {
+                        if (runOnce && ((speedUnit == SpeedUnit.WORDS_PER_SEC && seqCursor >= sequence.size) ||
+                                (speedUnit == SpeedUnit.CHARS_PER_SEC && charCursor >= rotatingStream.length))
+                        ) {
+                            break
+                        }
+                        continue
+                    }
                     val chunk = batch.toString()
                     val ok = injectViaConnection(ic, chunk) || sendTextAsKeyEvents(ic, chunk)
                     if (!ok) {
@@ -298,6 +329,12 @@ class AutoWriterInputMethodService : InputMethodService() {
                         val measured = totalInsertedChars / seconds
                         _liveMeasuredCps.value = measured
                         if (measured > peakCps) peakCps = measured
+                    }
+
+                    if (runOnce && ((speedUnit == SpeedUnit.WORDS_PER_SEC && seqCursor >= sequence.size) ||
+                            (speedUnit == SpeedUnit.CHARS_PER_SEC && charCursor >= rotatingStream.length))
+                    ) {
+                        break
                     }
                 }
             } catch (_: CancellationException) {

@@ -372,7 +372,11 @@ class FloatingOverlayService : Service() {
         val pressDuration = (now - entry.pointerDownTimeMs).coerceAtLeast(0L)
         entry.activePointerId = MotionEvent.INVALID_POINTER_ID
         view.animate().scaleX(1f).scaleY(1f).setDuration(65L).start()
-        AutoWriterDispatcher.stopForButton(entry.profile.id)
+
+        // Single mode stops immediately on release; Series mode completes its single pass automatically.
+        if (entry.profile.writeMode == com.example.data.ButtonWriteMode.SINGLE) {
+            AutoWriterDispatcher.stopForButton(entry.profile.id)
+        }
 
         val unlocked = registerTapAndCheckTripleTap(
             recentTapTimesMs = entry.recentTapTimesMs,

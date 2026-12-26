@@ -19,9 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -275,33 +273,63 @@ fun ButtonEditorDialog(
                     }
                 }
 
-                // Write Mode Toggle: Single Text vs Series/Rotation
+                // Write Mode Toggle: Single Hold vs Series One-Tap
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    FilterChip(
-                        selected = writeMode == ButtonWriteMode.SINGLE,
-                        onClick = { writeMode = ButtonWriteMode.SINGLE },
-                        label = { Text(stringResource(R.string.mode_single), maxLines = 1) },
-                        shape = RoundedCornerShape(3.dp),
+                    val singleSelected = writeMode == ButtonWriteMode.SINGLE
+                    Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .testTag("editor_mode_single")
-                    )
-                    FilterChip(
-                        selected = writeMode == ButtonWriteMode.SERIES,
-                        onClick = { writeMode = ButtonWriteMode.SERIES },
-                        label = { Text(stringResource(R.string.mode_series), maxLines = 1) },
-                        shape = RoundedCornerShape(3.dp),
+                            .height(50.dp)
+                            .clickable { writeMode = ButtonWriteMode.SINGLE }
+                            .testTag("editor_mode_single"),
+                        shape = RoundedCornerShape(4.dp),
+                        color = if (singleSelected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(
+                            if (singleSelected) 2.dp else 1.dp,
+                            if (singleSelected) Color.White else MaterialTheme.colorScheme.outlineVariant
+                        )
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                            Text(
+                                text = stringResource(R.string.mode_single),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (singleSelected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    val seriesSelected = writeMode == ButtonWriteMode.SERIES
+                    Surface(
                         modifier = Modifier
                             .weight(1f)
-                            .testTag("editor_mode_series")
-                    )
+                            .height(50.dp)
+                            .clickable { writeMode = ButtonWriteMode.SERIES }
+                            .testTag("editor_mode_series"),
+                        shape = RoundedCornerShape(4.dp),
+                        color = if (seriesSelected) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(
+                            if (seriesSelected) 2.dp else 1.dp,
+                            if (seriesSelected) Color.White else MaterialTheme.colorScheme.outlineVariant
+                        )
+                    ) {
+                        Box(contentAlignment = Alignment.Center, modifier = Modifier.padding(horizontal = 6.dp)) {
+                            Text(
+                                text = stringResource(R.string.mode_series),
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (seriesSelected) Color(0xFF1A1200) else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1
+                            )
+                        }
+                    }
                 }
 
                 if (writeMode == ButtonWriteMode.SINGLE) {
-                    // Text to write continuously while held
                     OutlinedTextField(
                         value = text,
                         onValueChange = { text = it },
@@ -315,145 +343,44 @@ fun ButtonEditorDialog(
                             .testTag("editor_text_input")
                     )
                 } else {
-                    // Series / Rotation Sequence Builder
-                    Surface(
-                        modifier = Modifier.fillMaxWidth(),
-                        shape = RoundedCornerShape(3.dp),
-                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.65f))
-                    ) {
-                        Text(
-                            text = if (seriesItems.isNotEmpty()) {
-                                "${seriesItems.joinToString(" → ")} → ↻"
+                    SeriesEditorSection(
+                        seriesItems = seriesItems,
+                        newStepText = newStepText,
+                        accentColor = Color(colorHex),
+                        onNewStepTextChange = { newStepText = it },
+                        onAddStep = {
+                            val parsed = if (newStepText.contains(',')) {
+                                newStepText.split(',').map { it.trim() }.filter { it.isNotEmpty() }
                             } else {
-                                stringResource(R.string.series_empty_note)
-                            },
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.tertiary,
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-                        )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        OutlinedTextField(
-                            value = newStepText,
-                            onValueChange = { newStepText = it },
-                            label = { Text(stringResource(R.string.series_hint_input)) },
-                            singleLine = true,
-                            shape = RoundedCornerShape(3.dp),
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("editor_series_step_input")
-                        )
-                        BlockActionButton(
-                            onClick = {
-                                val parsed = if (newStepText.contains(',')) {
-                                    newStepText.split(',').map { it.trim() }.filter { it.isNotEmpty() }
-                                } else {
-                                    listOfNotNull(newStepText.takeIf { it.isNotEmpty() })
-                                }
-                                if (parsed.isNotEmpty()) {
-                                    seriesItems = (seriesItems + parsed).take(64)
-                                    newStepText = ""
-                                }
-                            },
-                            modifier = Modifier.testTag("editor_series_add_button")
-                        ) {
-                            Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                            Text(stringResource(R.string.series_add_step), color = Color.White, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    // Quick Series Presets
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = stringResource(R.string.series_presets_label),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        FilterChip(
-                            selected = seriesItems == listOf("1", "2", "3"),
-                            onClick = { seriesItems = listOf("1", "2", "3") },
-                            label = { Text(stringResource(R.string.series_preset_123), maxLines = 1) },
-                            shape = RoundedCornerShape(3.dp),
-                            modifier = Modifier.testTag("series_preset_123")
-                        )
-                        FilterChip(
-                            selected = seriesItems == listOf("1", "2", "3", "4", "5"),
-                            onClick = { seriesItems = listOf("1", "2", "3", "4", "5") },
-                            label = { Text(stringResource(R.string.series_preset_12345), maxLines = 1) },
-                            shape = RoundedCornerShape(3.dp),
-                            modifier = Modifier.testTag("series_preset_12345")
-                        )
-                        FilterChip(
-                            selected = seriesItems == listOf("A", "B", "C"),
-                            onClick = { seriesItems = listOf("A", "B", "C") },
-                            label = { Text(stringResource(R.string.series_preset_abc), maxLines = 1) },
-                            shape = RoundedCornerShape(3.dp),
-                            modifier = Modifier.testTag("series_preset_abc")
-                        )
-                    }
-
-                    // Ordered Step Chips with Delete Action
-                    if (seriesItems.isNotEmpty()) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            seriesItems.forEachIndexed { idx, step ->
-                                Surface(
-                                    shape = RoundedCornerShape(3.dp),
-                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                                    border = BorderStroke(1.dp, Color(colorHex).copy(alpha = 0.7f))
-                                ) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        modifier = Modifier
-                                            .height(48.dp)
-                                            .clickable {
-                                                seriesItems = seriesItems.filterIndexed { i, _ -> i != idx }
-                                            }
-                                            .padding(horizontal = 10.dp),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        Text(
-                                            text = "${idx + 1}:",
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            fontSize = 11.sp,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                                        )
-                                        Text(
-                                            text = step,
-                                            fontFamily = JetBrainsMonoFontFamily,
-                                            fontWeight = FontWeight.Bold,
-                                            fontSize = 13.sp,
-                                            color = Color(colorHex)
-                                        )
-                                        Icon(
-                                            imageVector = Icons.Filled.Close,
-                                            contentDescription = stringResource(R.string.cd_remove_step),
-                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            modifier = Modifier.size(16.dp)
-                                        )
-                                    }
-                                }
+                                listOfNotNull(newStepText.takeIf { it.isNotEmpty() })
                             }
+                            if (parsed.isNotEmpty()) {
+                                seriesItems = (seriesItems + parsed).take(64)
+                                newStepText = ""
+                            }
+                        },
+                        onApplyPreset = { preset -> seriesItems = preset },
+                        onClearAll = { seriesItems = emptyList() },
+                        onMoveUp = { idx ->
+                            if (idx > 0) {
+                                val mutable = seriesItems.toMutableList()
+                                val item = mutable.removeAt(idx)
+                                mutable.add(idx - 1, item)
+                                seriesItems = mutable
+                            }
+                        },
+                        onMoveDown = { idx ->
+                            if (idx < seriesItems.lastIndex) {
+                                val mutable = seriesItems.toMutableList()
+                                val item = mutable.removeAt(idx)
+                                mutable.add(idx + 1, item)
+                                seriesItems = mutable
+                            }
+                        },
+                        onRemoveAt = { idx ->
+                            seriesItems = seriesItems.filterIndexed { i, _ -> i != idx }
                         }
-                    }
+                    )
                 }
 
                 // Separator between repeats
@@ -478,9 +405,26 @@ fun ButtonEditorDialog(
 
                 // Speed Unit selector
                 Text(
-                    text = stringResource(R.string.section_speed_control),
+                    text = stringResource(
+                        if (writeMode == ButtonWriteMode.SERIES) R.string.series_speed_title
+                        else R.string.section_speed_control
+                    ),
                     style = MaterialTheme.typography.titleMedium
                 )
+                if (writeMode == ButtonWriteMode.SERIES && seriesItems.isNotEmpty()) {
+                    val safeSpeed = speedValue.coerceAtLeast(1)
+                    val gapMs = (1000L / safeSpeed).coerceAtLeast(1L)
+                    val totalSec = seriesItems.size.toDouble() / safeSpeed.toDouble()
+                    Text(
+                        text = stringResource(
+                            R.string.series_speed_helper,
+                            gapMs,
+                            String.format(java.util.Locale.US, "%.2f", totalSec)
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)

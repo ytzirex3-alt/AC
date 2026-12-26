@@ -98,12 +98,13 @@ class AutoWriterAccessibilityService : AccessibilityService() {
         val exactSpeed = profile.speedCps.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE)
         val sepToken = profile.separator.token
         val speedUnit = profile.speedUnit
+        val runOnce = profile.writeMode == com.example.data.ButtonWriteMode.SERIES
         val rotatingStream = buildString {
             sequence.forEachIndexed { idx, item ->
                 if (idx > 0 && sepToken.isNotEmpty()) append(sepToken)
                 append(item)
             }
-            if (sepToken.isNotEmpty()) append(sepToken)
+            if (!runOnce && sepToken.isNotEmpty()) append(sepToken)
         }.ifEmpty { sequence.first() }
 
         _activeButtonId.value = profile.id
@@ -127,11 +128,14 @@ class AutoWriterAccessibilityService : AccessibilityService() {
         var firstUnit = true
         var seqCursor = 0
         var charCursor = 0
+        var finishedOnce = false
         val immediateChunk = when (speedUnit) {
             SpeedUnit.WORDS_PER_SEC -> {
                 val step = sequence[seqCursor]
-                seqCursor = (seqCursor + 1) % sequence.size
+                seqCursor += 1
+                if (!runOnce) seqCursor %= sequence.size
                 firstUnit = false
+                if (runOnce && seqCursor >= sequence.size) finishedOnce = true
                 step
             }
             SpeedUnit.CHARS_PER_SEC -> {
@@ -140,7 +144,8 @@ class AutoWriterAccessibilityService : AccessibilityService() {
                 } else {
                     1
                 }
-                charCursor = firstLen % rotatingStream.length
+                charCursor = if (runOnce) firstLen else firstLen % rotatingStream.length
+                if (runOnce && charCursor >= rotatingStream.length) finishedOnce = true
                 rotatingStream.substring(0, firstLen)
             }
         }
@@ -164,6 +169,12 @@ class AutoWriterAccessibilityService : AccessibilityService() {
                     copySilent(clipboard, profile.buildRepeatedPayload())
                     copiedFallbackOnce = true
                 }
+            }
+            if (finishedOnce) {
+                _activeButtonId.value = null
+                _isHoldMode.value = false
+                _liveMeasuredCps.value = 0.0
+                return
             }
         } else {
             // Prepare clipboard silently, then keep the hold loop armed until a target appears or finger lifts.
@@ -210,6 +221,7 @@ class AutoWriterAccessibilityService : AccessibilityService() {
                         SpeedUnit.WORDS_PER_SEC -> {
                             val safeWords = emitCount.coerceAtMost(MAX_WORDS_PER_FRAME)
                             repeat(safeWords) {
+                                if (runOnce && seqCursor >= sequence.size) return@repeat
                                 val nextStep = sequence[seqCursor]
                                 if (!usePasteFallback && buffer.length + batch.length + sepToken.length + nextStep.length > MAX_BUFFER_CHARS) {
                                     return@repeat
@@ -219,21 +231,35 @@ class AutoWriterAccessibilityService : AccessibilityService() {
                                 }
                                 firstUnit = false
                                 batch.append(nextStep)
-                                seqCursor = (seqCursor + 1) % sequence.size
+                                seqCursor += 1
+                                if (!runOnce) {
+                                    seqCursor %= sequence.size
+                                }
                             }
                         }
 
                         SpeedUnit.CHARS_PER_SEC -> {
                             val maxRoom = if (usePasteFallback) 500 else (MAX_BUFFER_CHARS - buffer.length)
-                            val safeChars = emitCount.coerceAtMost(maxRoom.coerceAtLeast(0))
+                            val rem = if (runOnce) (rotatingStream.length - charCursor).coerceAtLeast(0) else maxRoom
+                            val safeChars = emitCount.coerceAtMost(minOf(maxRoom, rem).coerceAtLeast(0))
                             repeat(safeChars) {
                                 batch.append(rotatingStream[charCursor])
-                                charCursor = (charCursor + 1) % rotatingStream.length
+                                charCursor += 1
+                                if (!runOnce) {
+                                    charCursor %= rotatingStream.length
+                                }
                             }
                         }
                     }
 
-                    if (batch.isEmpty()) continue
+                    if (batch.isEmpty()) {
+                        if (runOnce && ((speedUnit == SpeedUnit.WORDS_PER_SEC && seqCursor >= sequence.size) ||
+                                (speedUnit == SpeedUnit.CHARS_PER_SEC && charCursor >= rotatingStream.length))
+                        ) {
+                            break
+                        }
+                        continue
+                    }
                     val liveNode = resolveTargetNode(allowFallbackUnfocused = true) ?: activeNode
                     if (liveNode == null) {
                         if (!copiedFallbackOnce) {
@@ -264,6 +290,12 @@ class AutoWriterAccessibilityService : AccessibilityService() {
                         val measured = totalInsertedChars / seconds
                         _liveMeasuredCps.value = measured
                         if (measured > peakCps) peakCps = measured
+                    }
+
+                    if (runOnce && ((speedUnit == SpeedUnit.WORDS_PER_SEC && seqCursor >= sequence.size) ||
+                            (speedUnit == SpeedUnit.CHARS_PER_SEC && charCursor >= rotatingStream.length))
+                    ) {
+                        break
                     }
                 }
             } catch (_: CancellationException) {
