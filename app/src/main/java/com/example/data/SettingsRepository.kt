@@ -71,6 +71,7 @@ class SettingsRepository(private val context: Context) {
             val idx = current.indexOfFirst { it.id == profile.id }
             val normalized = profile.copy(
                 label = profile.displayBadge(),
+                seriesItems = profile.seriesItems.map { it }.filter { it.isNotEmpty() }.take(MAX_SERIES_ITEMS),
                 repeatCount = profile.repeatCount.coerceIn(1, 1000),
                 speedCps = profile.speedCps.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE),
                 intervalDelayMs = profile.intervalDelayMs.coerceIn(0L, 10000L),
@@ -160,10 +161,14 @@ class SettingsRepository(private val context: Context) {
     internal fun encodeButtons(buttons: List<FloatingButtonProfile>): String {
         val arr = JSONArray()
         buttons.forEach { b ->
+            val seriesArr = JSONArray()
+            b.seriesItems.forEach { item -> seriesArr.put(item) }
             val obj = JSONObject()
                 .put("id", b.id)
                 .put("label", b.label)
                 .put("text", b.text)
+                .put("writeMode", b.writeMode.name)
+                .put("seriesItems", seriesArr)
                 .put("repeatCount", b.repeatCount)
                 .put("speedCps", b.speedCps)
                 .put("speedUnit", b.speedUnit.name)
@@ -198,11 +203,25 @@ class SettingsRepository(private val context: Context) {
                     val rawIcon = obj.optString("icon", ButtonIcon.NONE.name)
                     val icon = runCatching { ButtonIcon.valueOf(rawIcon) }
                         .getOrDefault(ButtonIcon.NONE)
+                    val rawMode = obj.optString("writeMode", ButtonWriteMode.SINGLE.name)
+                    val writeMode = runCatching { ButtonWriteMode.valueOf(rawMode) }
+                        .getOrDefault(ButtonWriteMode.SINGLE)
+                    val seriesArr = obj.optJSONArray("seriesItems")
+                    val seriesItems = buildList {
+                        if (seriesArr != null) {
+                            for (j in 0 until seriesArr.length().coerceAtMost(MAX_SERIES_ITEMS)) {
+                                val item = seriesArr.optString(j)
+                                if (item.isNotEmpty()) add(item)
+                            }
+                        }
+                    }
                     add(
                         FloatingButtonProfile(
                             id = obj.optString("id").ifBlank { "btn_$i" },
                             label = obj.optString("label", "${i + 1}").take(3),
                             text = obj.optString("text", ""),
+                            writeMode = writeMode,
+                            seriesItems = seriesItems,
                             repeatCount = obj.optInt("repeatCount", 1).coerceIn(1, 1000),
                             speedCps = obj.optInt("speedCps", 30).coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE),
                             speedUnit = unit,
@@ -224,5 +243,9 @@ class SettingsRepository(private val context: Context) {
                 }
             }
         }.getOrDefault(emptyList())
+    }
+
+    companion object {
+        const val MAX_SERIES_ITEMS = 64
     }
 }

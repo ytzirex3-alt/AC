@@ -19,7 +19,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -51,6 +53,7 @@ import androidx.compose.ui.window.DialogProperties
 import com.example.R
 import com.example.data.ButtonIcon
 import com.example.data.ButtonPalette
+import com.example.data.ButtonWriteMode
 import com.example.data.FloatingButtonProfile
 import com.example.data.RepeatSeparator
 import com.example.data.SpeedUnit
@@ -66,6 +69,14 @@ fun ButtonEditorDialog(
 ) {
     var label by remember(initialProfile.id) { mutableStateOf(initialProfile.label) }
     var text by remember(initialProfile.id) { mutableStateOf(initialProfile.text) }
+    var writeMode by remember(initialProfile.id) { mutableStateOf(initialProfile.writeMode) }
+    var seriesItems by remember(initialProfile.id) {
+        mutableStateOf(
+            if (initialProfile.seriesItems.isNotEmpty()) initialProfile.seriesItems
+            else listOf("1", "2", "3")
+        )
+    }
+    var newStepText by remember(initialProfile.id) { mutableStateOf("") }
     var speedValue by remember(initialProfile.id) { mutableIntStateOf(initialProfile.speedCps) }
     var speedText by remember(initialProfile.id) { mutableStateOf(initialProfile.speedCps.toString()) }
     var speedUnit by remember(initialProfile.id) { mutableStateOf(initialProfile.speedUnit) }
@@ -264,19 +275,186 @@ fun ButtonEditorDialog(
                     }
                 }
 
-                // Text to write continuously while held
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { text = it },
-                    label = { Text(stringResource(R.string.section_target_text)) },
-                    placeholder = { Text(stringResource(R.string.hint_target_text)) },
-                    minLines = 2,
-                    maxLines = 4,
-                    shape = RoundedCornerShape(3.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("editor_text_input")
-                )
+                // Write Mode Toggle: Single Text vs Series/Rotation
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = writeMode == ButtonWriteMode.SINGLE,
+                        onClick = { writeMode = ButtonWriteMode.SINGLE },
+                        label = { Text(stringResource(R.string.mode_single), maxLines = 1) },
+                        shape = RoundedCornerShape(3.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("editor_mode_single")
+                    )
+                    FilterChip(
+                        selected = writeMode == ButtonWriteMode.SERIES,
+                        onClick = { writeMode = ButtonWriteMode.SERIES },
+                        label = { Text(stringResource(R.string.mode_series), maxLines = 1) },
+                        shape = RoundedCornerShape(3.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("editor_mode_series")
+                    )
+                }
+
+                if (writeMode == ButtonWriteMode.SINGLE) {
+                    // Text to write continuously while held
+                    OutlinedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        label = { Text(stringResource(R.string.section_target_text)) },
+                        placeholder = { Text(stringResource(R.string.hint_target_text)) },
+                        minLines = 2,
+                        maxLines = 4,
+                        shape = RoundedCornerShape(3.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("editor_text_input")
+                    )
+                } else {
+                    // Series / Rotation Sequence Builder
+                    Surface(
+                        modifier = Modifier.fillMaxWidth(),
+                        shape = RoundedCornerShape(3.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLowest,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.65f))
+                    ) {
+                        Text(
+                            text = if (seriesItems.isNotEmpty()) {
+                                "${seriesItems.joinToString(" → ")} → ↻"
+                            } else {
+                                stringResource(R.string.series_empty_note)
+                            },
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.tertiary,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = newStepText,
+                            onValueChange = { newStepText = it },
+                            label = { Text(stringResource(R.string.series_hint_input)) },
+                            singleLine = true,
+                            shape = RoundedCornerShape(3.dp),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("editor_series_step_input")
+                        )
+                        BlockActionButton(
+                            onClick = {
+                                val parsed = if (newStepText.contains(',')) {
+                                    newStepText.split(',').map { it.trim() }.filter { it.isNotEmpty() }
+                                } else {
+                                    listOfNotNull(newStepText.takeIf { it.isNotEmpty() })
+                                }
+                                if (parsed.isNotEmpty()) {
+                                    seriesItems = (seriesItems + parsed).take(64)
+                                    newStepText = ""
+                                }
+                            },
+                            modifier = Modifier.testTag("editor_series_add_button")
+                        ) {
+                            Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                            Text(stringResource(R.string.series_add_step), color = Color.White, fontWeight = FontWeight.Bold)
+                        }
+                    }
+
+                    // Quick Series Presets
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = stringResource(R.string.series_presets_label),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        FilterChip(
+                            selected = seriesItems == listOf("1", "2", "3"),
+                            onClick = { seriesItems = listOf("1", "2", "3") },
+                            label = { Text(stringResource(R.string.series_preset_123), maxLines = 1) },
+                            shape = RoundedCornerShape(3.dp),
+                            modifier = Modifier.testTag("series_preset_123")
+                        )
+                        FilterChip(
+                            selected = seriesItems == listOf("1", "2", "3", "4", "5"),
+                            onClick = { seriesItems = listOf("1", "2", "3", "4", "5") },
+                            label = { Text(stringResource(R.string.series_preset_12345), maxLines = 1) },
+                            shape = RoundedCornerShape(3.dp),
+                            modifier = Modifier.testTag("series_preset_12345")
+                        )
+                        FilterChip(
+                            selected = seriesItems == listOf("A", "B", "C"),
+                            onClick = { seriesItems = listOf("A", "B", "C") },
+                            label = { Text(stringResource(R.string.series_preset_abc), maxLines = 1) },
+                            shape = RoundedCornerShape(3.dp),
+                            modifier = Modifier.testTag("series_preset_abc")
+                        )
+                    }
+
+                    // Ordered Step Chips with Delete Action
+                    if (seriesItems.isNotEmpty()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            seriesItems.forEachIndexed { idx, step ->
+                                Surface(
+                                    shape = RoundedCornerShape(3.dp),
+                                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
+                                    border = BorderStroke(1.dp, Color(colorHex).copy(alpha = 0.7f))
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier
+                                            .height(48.dp)
+                                            .clickable {
+                                                seriesItems = seriesItems.filterIndexed { i, _ -> i != idx }
+                                            }
+                                            .padding(horizontal = 10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        Text(
+                                            text = "${idx + 1}:",
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontSize = 11.sp,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Text(
+                                            text = step,
+                                            fontFamily = JetBrainsMonoFontFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 13.sp,
+                                            color = Color(colorHex)
+                                        )
+                                        Icon(
+                                            imageVector = Icons.Filled.Close,
+                                            contentDescription = stringResource(R.string.cd_remove_step),
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
 
                 // Separator between repeats
                 Row(
@@ -310,7 +488,15 @@ fun ButtonEditorDialog(
                     FilterChip(
                         selected = speedUnit == SpeedUnit.WORDS_PER_SEC,
                         onClick = { speedUnit = SpeedUnit.WORDS_PER_SEC },
-                        label = { Text(stringResource(R.string.speed_unit_words), maxLines = 1) },
+                        label = {
+                            Text(
+                                stringResource(
+                                    if (writeMode == ButtonWriteMode.SERIES) R.string.speed_unit_steps
+                                    else R.string.speed_unit_words
+                                ),
+                                maxLines = 1
+                            )
+                        },
                         shape = RoundedCornerShape(3.dp),
                         modifier = Modifier
                             .weight(1f)
@@ -420,10 +606,18 @@ fun ButtonEditorDialog(
                             val finalSpeed = speedText.toIntOrNull()
                                 ?.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE)
                                 ?: speedValue.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE)
+                            val cleanSeries = seriesItems.filter { it.isNotEmpty() }
+                            val fallbackText = if (writeMode == ButtonWriteMode.SERIES && text.isEmpty()) {
+                                cleanSeries.joinToString(separator.token)
+                            } else {
+                                text
+                            }
                             onSave(
                                 initialProfile.copy(
                                     label = label.trim().take(3).ifEmpty { "A" },
-                                    text = text,
+                                    text = fallbackText,
+                                    writeMode = writeMode,
+                                    seriesItems = cleanSeries,
                                     speedCps = finalSpeed,
                                     speedUnit = speedUnit,
                                     sizeDp = sizeDp,

@@ -191,12 +191,14 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startAutoWritingForSelected() {
         val button = uiState.value.settings.selectedButton()
-        if (button.text.isEmpty()) {
+        val sequence = button.effectiveSequence()
+        if (sequence.isEmpty()) {
             _events.tryEmit(app.getString(R.string.empty_text_warning))
             return
         }
+        val cycleText = sequence.joinToString(button.separator.token)
         engine.start(
-            text = button.text,
+            text = cycleText,
             repeatCount = button.repeatCount.coerceAtLeast(1),
             speedCps = button.effectiveCharsPerSecond().coerceIn(1, 1000),
             intervalDelayMs = button.intervalDelayMs,

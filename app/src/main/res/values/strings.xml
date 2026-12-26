@@ -85,6 +85,18 @@
     <!-- Text & Writer Controls -->
     <string name="section_target_text">النص الذي سيُكتب</string>
     <string name="hint_target_text">اكتب النص الذي سيكتبه هذا الزر فور لمسه...</string>
+    <string name="mode_single">نص ثابت</string>
+    <string name="mode_series">سلسلة / تناوب</string>
+    <string name="series_hint_input">أضف خطوة (مثال: 1 أو 2 أو A)</string>
+    <string name="series_add_step">إضافة</string>
+    <string name="series_presets_label">قوالب سريعة:</string>
+    <string name="series_preset_123">1 ← 2 ← 3</string>
+    <string name="series_preset_12345">1..5</string>
+    <string name="series_preset_abc">A ← B ← C</string>
+    <string name="series_empty_note">أضف خطوتين أو أكثر للتناوب بالترتيب</string>
+    <string name="series_badge">سلسلة</string>
+    <string name="speed_unit_steps">خطوة / ثانية</string>
+    <string name="cd_remove_step">حذف الخطوة</string>
     <string name="section_repeat_count">عدد مرات التكرار</string>
     <string name="repeat_once">مرة</string>
     <string name="repeat_twice">مرتان</string>

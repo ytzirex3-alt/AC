@@ -87,7 +87,8 @@ class AutoWriterAccessibilityService : AccessibilityService() {
     fun startContinuousHold(profile: FloatingButtonProfile) {
         stopTypingNow()
 
-        if (profile.text.isEmpty()) {
+        val sequence = profile.effectiveSequence()
+        if (sequence.isEmpty()) {
             showToast(getString(R.string.empty_text_warning))
             return
         }
@@ -96,8 +97,14 @@ class AutoWriterAccessibilityService : AccessibilityService() {
         val targetNode = resolveTargetNode(allowFallbackUnfocused = true)
         val exactSpeed = profile.speedCps.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE)
         val sepToken = profile.separator.token
-        val textUnit = profile.text
         val speedUnit = profile.speedUnit
+        val rotatingStream = buildString {
+            sequence.forEachIndexed { idx, item ->
+                if (idx > 0 && sepToken.isNotEmpty()) append(sepToken)
+                append(item)
+            }
+            if (sepToken.isNotEmpty()) append(sepToken)
+        }.ifEmpty { sequence.first() }
 
         _activeButtonId.value = profile.id
         _isHoldMode.value = true
@@ -118,20 +125,23 @@ class AutoWriterAccessibilityService : AccessibilityService() {
 
         val buffer = StringBuilder(baseExisting)
         var firstUnit = true
+        var seqCursor = 0
         var charCursor = 0
         val immediateChunk = when (speedUnit) {
             SpeedUnit.WORDS_PER_SEC -> {
+                val step = sequence[seqCursor]
+                seqCursor = (seqCursor + 1) % sequence.size
                 firstUnit = false
-                textUnit
+                step
             }
             SpeedUnit.CHARS_PER_SEC -> {
                 val firstLen = if (exactSpeed >= 60) {
-                    (exactSpeed / 60).coerceAtLeast(1).coerceAtMost(textUnit.length)
+                    (exactSpeed / 60).coerceAtLeast(1).coerceAtMost(rotatingStream.length)
                 } else {
                     1
                 }
-                charCursor = firstLen % textUnit.length
-                textUnit.substring(0, firstLen)
+                charCursor = firstLen % rotatingStream.length
+                rotatingStream.substring(0, firstLen)
             }
         }
 
@@ -200,24 +210,25 @@ class AutoWriterAccessibilityService : AccessibilityService() {
                         SpeedUnit.WORDS_PER_SEC -> {
                             val safeWords = emitCount.coerceAtMost(MAX_WORDS_PER_FRAME)
                             repeat(safeWords) {
-                                if (!usePasteFallback && buffer.length + batch.length + sepToken.length + textUnit.length > MAX_BUFFER_CHARS) {
+                                val nextStep = sequence[seqCursor]
+                                if (!usePasteFallback && buffer.length + batch.length + sepToken.length + nextStep.length > MAX_BUFFER_CHARS) {
                                     return@repeat
                                 }
                                 if (!firstUnit && sepToken.isNotEmpty()) {
                                     batch.append(sepToken)
                                 }
                                 firstUnit = false
-                                batch.append(textUnit)
+                                batch.append(nextStep)
+                                seqCursor = (seqCursor + 1) % sequence.size
                             }
                         }
 
                         SpeedUnit.CHARS_PER_SEC -> {
-                            val stream = if (sepToken.isNotEmpty()) textUnit + sepToken else textUnit
                             val maxRoom = if (usePasteFallback) 500 else (MAX_BUFFER_CHARS - buffer.length)
                             val safeChars = emitCount.coerceAtMost(maxRoom.coerceAtLeast(0))
                             repeat(safeChars) {
-                                batch.append(stream[charCursor])
-                                charCursor = (charCursor + 1) % stream.length
+                                batch.append(rotatingStream[charCursor])
+                                charCursor = (charCursor + 1) % rotatingStream.length
                             }
                         }
                     }

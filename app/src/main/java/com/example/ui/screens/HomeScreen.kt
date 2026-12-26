@@ -56,6 +56,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
+import com.example.data.ButtonWriteMode
 import com.example.data.FloatingButtonProfile
 import com.example.data.ServiceStatus
 import com.example.ui.MainUiState
@@ -564,12 +565,13 @@ private fun FloatingButtonProfileCard(
             }
 
             Column(modifier = Modifier.weight(1f)) {
+                val previewText = profile.summaryPreview()
                 Text(
-                    text = profile.text.ifBlank { stringResource(R.string.hint_target_text) }.replace("\n", " ↵ "),
+                    text = previewText.ifBlank { stringResource(R.string.hint_target_text) },
                     style = MaterialTheme.typography.titleMedium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    color = if (profile.text.isBlank()) {
+                    color = if (previewText.isBlank()) {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     } else {
                         MaterialTheme.colorScheme.onSurface
@@ -580,6 +582,20 @@ private fun FloatingButtonProfileCard(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    if (profile.writeMode == ButtonWriteMode.SERIES) {
+                        Surface(
+                            shape = RoundedCornerShape(2.dp),
+                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.series_badge),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.tertiary,
+                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
+                            )
+                        }
+                    }
                     Text(
                         text = "${profile.speedBadge()} • ${profile.sizeDp}dp",
                         fontFamily = JetBrainsMonoFontFamily,

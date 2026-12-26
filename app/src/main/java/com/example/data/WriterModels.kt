@@ -13,6 +13,11 @@ enum class SpeedUnit(val shortTag: String) {
     CHARS_PER_SEC("c/s")
 }
 
+enum class ButtonWriteMode {
+    SINGLE,
+    SERIES
+}
+
 enum class ButtonIcon(val id: String) {
     SWORD("sword"),
     PLUS("plus"),
@@ -74,6 +79,8 @@ data class FloatingButtonProfile(
     val id: String = UUID.randomUUID().toString(),
     val label: String = "1",
     val text: String = "",
+    val writeMode: ButtonWriteMode = ButtonWriteMode.SINGLE,
+    val seriesItems: List<String> = emptyList(),
     val repeatCount: Int = 1,
     val speedCps: Int = 30,
     val speedUnit: SpeedUnit = SpeedUnit.WORDS_PER_SEC,
@@ -87,22 +94,45 @@ data class FloatingButtonProfile(
     val appendMode: Boolean = true,
     val pressEnterAfter: Boolean = false
 ) {
+    fun effectiveSequence(): List<String> {
+        if (writeMode == ButtonWriteMode.SERIES) {
+            val cleaned = seriesItems.filter { it.isNotEmpty() }
+            if (cleaned.isNotEmpty()) return cleaned
+        }
+        return if (text.isNotEmpty()) listOf(text) else emptyList()
+    }
+
+    fun hasWritableContent(): Boolean = effectiveSequence().isNotEmpty()
+
+    fun summaryPreview(): String {
+        val seq = effectiveSequence()
+        return if (writeMode == ButtonWriteMode.SERIES && seq.isNotEmpty()) {
+            seq.joinToString(" → ").replace("\n", " ↵ ")
+        } else {
+            text.replace("\n", " ↵ ")
+        }
+    }
+
     fun buildRepeatedPayload(): String {
-        if (text.isEmpty() || repeatCount <= 0) return ""
+        val seq = effectiveSequence()
+        if (seq.isEmpty() || repeatCount <= 0) return ""
+        val unitText = seq.joinToString(separator.token)
         return buildString {
             repeat(repeatCount) { index ->
                 if (index > 0 && separator.token.isNotEmpty()) {
                     append(separator.token)
                 }
-                append(text)
+                append(unitText)
             }
         }
     }
 
     fun estimatedTotalChars(): Int {
-        if (text.isEmpty() || repeatCount <= 0) return 0
+        val seq = effectiveSequence()
+        if (seq.isEmpty() || repeatCount <= 0) return 0
+        val cycleLen = seq.sumOf { it.length } + separator.token.length * (seq.size - 1)
         val sepLen = if (repeatCount > 1) separator.token.length * (repeatCount - 1) else 0
-        return (text.length.toLong() * repeatCount + sepLen)
+        return (cycleLen.toLong() * repeatCount + sepLen)
             .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
     }
 
@@ -111,13 +141,26 @@ data class FloatingButtonProfile(
         return when (speedUnit) {
             SpeedUnit.CHARS_PER_SEC -> safeSpeed
             SpeedUnit.WORDS_PER_SEC -> {
-                val unitLen = (text.length + separator.token.length).coerceAtLeast(1)
-                (safeSpeed.toLong() * unitLen).coerceAtMost(200_000L).toInt()
+                val seq = effectiveSequence()
+                val avgLen = if (seq.isNotEmpty()) {
+                    (seq.sumOf { it.length }.toFloat() / seq.size).coerceAtLeast(1f)
+                } else {
+                    1f
+                }
+                val unitLen = (avgLen + separator.token.length).coerceAtLeast(1f)
+                (safeSpeed * unitLen).toLong().coerceAtMost(200_000L).toInt()
             }
         }
     }
 
-    fun speedBadge(): String = "$speedCps ${speedUnit.shortTag}"
+    fun speedBadge(): String {
+        val unit = if (writeMode == ButtonWriteMode.SERIES && speedUnit == SpeedUnit.WORDS_PER_SEC) {
+            "step/s"
+        } else {
+            speedUnit.shortTag
+        }
+        return "$speedCps $unit"
+    }
 
     fun displayBadge(): String = label.trim().take(3).ifEmpty { "A" }
 

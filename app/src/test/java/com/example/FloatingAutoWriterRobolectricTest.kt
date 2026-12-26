@@ -11,8 +11,10 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.test.core.app.ApplicationProvider
 import com.example.data.ButtonIcon
 import com.example.data.ButtonPalette
+import com.example.data.ButtonWriteMode
 import com.example.data.FloatingButtonProfile
 import com.example.data.FloatingPosition
+import com.example.data.RepeatSeparator
 import com.example.service.AutoWriterAccessibilityService
 import com.example.service.AutoWriterInputMethodService
 import com.example.service.FloatingOverlayService
@@ -176,5 +178,36 @@ class FloatingAutoWriterRobolectricTest {
         assertEquals(false, FloatingOverlayService.registerTapAndCheckTripleTap(taps, nowMs = 3120L, pressDurationMs = 50L))
         assertEquals(false, FloatingOverlayService.registerTapAndCheckTripleTap(taps, nowMs = 3280L, pressDurationMs = 300L))
         assertTrue(taps.isEmpty())
+    }
+
+    @Test
+    fun seriesModePersistsAndBuildsRotationSequence() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<FloatingAutoWriterApp>()
+        val repo = app.container.settingsRepository
+
+        val seriesBtn = FloatingButtonProfile(
+            id = "btn_series_123",
+            label = "S1",
+            text = "",
+            writeMode = ButtonWriteMode.SERIES,
+            seriesItems = listOf("1", "2", "3"),
+            repeatCount = 2,
+            speedCps = 25,
+            speedUnit = com.example.data.SpeedUnit.WORDS_PER_SEC,
+            separator = RepeatSeparator.SPACE,
+            icon = ButtonIcon.BOLT
+        )
+
+        repo.upsertButton(seriesBtn)
+        val loaded = repo.getSnapshot().buttons.firstOrNull { it.id == "btn_series_123" }
+
+        assertNotNull(loaded)
+        assertEquals(ButtonWriteMode.SERIES, loaded!!.writeMode)
+        assertEquals(listOf("1", "2", "3"), loaded.effectiveSequence())
+        assertEquals("1 → 2 → 3", loaded.summaryPreview())
+        assertEquals("25 step/s", loaded.speedBadge())
+        assertEquals("1 2 3 1 2 3", loaded.buildRepeatedPayload())
+
+        repo.deleteButton("btn_series_123")
     }
 }
