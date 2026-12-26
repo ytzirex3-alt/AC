@@ -171,8 +171,6 @@ fun PositionScreen(
                             val density = LocalDensity.current
                             val widthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(1f)
                             val heightPx = with(density) { maxHeight.toPx() }.coerceAtLeast(1f)
-                            val orbSize = 40.dp
-                            val orbPx = with(density) { orbSize.toPx() }
                             val gridColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.5f)
                             val selectedAccent = Color(selected.colorHex)
 
@@ -228,20 +226,22 @@ fun PositionScreen(
                                         .background(MaterialTheme.colorScheme.outlineVariant)
                                 )
 
-                                // Render every enabled floating button simultaneously
+                                // Render every floating button scaled by its real sizeDp
                                 settings.buttons.forEach { btn ->
                                     val isSelected = btn.id == selected.id
                                     val accent = Color(btn.colorHex)
-                                    val offsetX = ((widthPx - orbPx) * btn.position.xFraction).roundToInt()
-                                    val offsetY = ((heightPx - orbPx) * btn.position.yFraction).roundToInt()
+                                    val previewSize = (btn.sizeDp * 0.72f).coerceIn(24f, 64f).dp
+                                    val btnPx = with(density) { previewSize.toPx() }
+                                    val offsetX = ((widthPx - btnPx) * btn.position.xFraction).roundToInt()
+                                    val offsetY = ((heightPx - btnPx) * btn.position.yFraction).roundToInt()
                                     Surface(
                                         modifier = Modifier
                                             .offset { IntOffset(offsetX, offsetY) }
-                                            .size(orbSize)
+                                            .size(previewSize)
                                             .clickable { onSelectButton(btn.id) },
-                                        shape = CircleShape,
+                                        shape = RoundedCornerShape(4.dp),
                                         color = if (isSelected) accent else MaterialTheme.colorScheme.surfaceContainerLowest.copy(
-                                            alpha = if (btn.enabled) 0.92f else 0.4f
+                                            alpha = if (btn.enabled) 0.94f else 0.4f
                                         ),
                                         border = BorderStroke(
                                             if (isSelected) 3.dp else 1.5.dp,
@@ -252,9 +252,9 @@ fun PositionScreen(
                                         Box(contentAlignment = Alignment.Center) {
                                             Text(
                                                 text = btn.displayBadge(),
-                                                color = if (isSelected) Color(0xFF041A24) else accent,
+                                                color = if (isSelected) Color(0xFF171615) else accent,
                                                 fontWeight = FontWeight.Bold,
-                                                fontSize = if (btn.displayBadge().length >= 3) 10.sp else 12.sp
+                                                fontSize = if (btn.displayBadge().length >= 3) 9.sp else 12.sp
                                             )
                                         }
                                     }
@@ -355,7 +355,7 @@ fun PositionScreen(
                         .fillMaxWidth()
                         .height(48.dp)
                         .testTag("reset_position_button"),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(4.dp)
                 ) {
                     Icon(Icons.Filled.RestartAlt, contentDescription = null)
                     Spacer(modifier = Modifier.width(6.dp))

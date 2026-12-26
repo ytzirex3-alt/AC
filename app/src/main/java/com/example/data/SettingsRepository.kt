@@ -74,6 +74,7 @@ class SettingsRepository(private val context: Context) {
                 repeatCount = profile.repeatCount.coerceIn(1, 1000),
                 speedCps = profile.speedCps.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE),
                 intervalDelayMs = profile.intervalDelayMs.coerceIn(0L, 10000L),
+                sizeDp = profile.sizeDp.coerceIn(FloatingButtonProfile.MIN_SIZE_DP, FloatingButtonProfile.MAX_SIZE_DP),
                 position = profile.position.clamped()
             )
             if (idx >= 0) {
@@ -170,6 +171,7 @@ class SettingsRepository(private val context: Context) {
                 .put("separator", b.separator.name)
                 .put("posX", b.position.xFraction.toDouble())
                 .put("posY", b.position.yFraction.toDouble())
+                .put("sizeDp", b.sizeDp)
                 .put("colorHex", b.colorHex)
                 .put("enabled", b.enabled)
                 .put("appendMode", b.appendMode)
@@ -206,7 +208,9 @@ class SettingsRepository(private val context: Context) {
                                 xFraction = obj.optDouble("posX", 0.90).toFloat(),
                                 yFraction = obj.optDouble("posY", 0.56).toFloat()
                             ).clamped(),
-                            colorHex = obj.optLong("colorHex", ButtonPalette.CYAN),
+                            sizeDp = obj.optInt("sizeDp", FloatingButtonProfile.DEFAULT_SIZE_DP)
+                                .coerceIn(FloatingButtonProfile.MIN_SIZE_DP, FloatingButtonProfile.MAX_SIZE_DP),
+                            colorHex = obj.optLong("colorHex", ButtonPalette.GRASS),
                             enabled = obj.optBoolean("enabled", true),
                             appendMode = obj.optBoolean("appendMode", true),
                             pressEnterAfter = obj.optBoolean("pressEnterAfter", false)

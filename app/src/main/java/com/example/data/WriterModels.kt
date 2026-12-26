@@ -39,14 +39,22 @@ data class FloatingPosition(
 }
 
 object ButtonPalette {
-    const val CYAN: Long = 0xFF22D3EE
-    const val EMERALD: Long = 0xFF10B981
-    const val AMBER: Long = 0xFFF59E0B
-    const val VIOLET: Long = 0xFFA78BFA
-    const val CORAL: Long = 0xFFF43F5E
-    const val SKY: Long = 0xFF38BDF8
+    const val GRASS: Long = 0xFF52A535
+    const val DIAMOND: Long = 0xFF32C5E9
+    const val GOLD: Long = 0xFFE6A71B
+    const val AMETHYST: Long = 0xFFA76CF5
+    const val REDSTONE: Long = 0xFFD63939
+    const val IRON: Long = 0xFFD0CEC6
 
-    val all: List<Long> = listOf(CYAN, EMERALD, AMBER, VIOLET, CORAL, SKY)
+    val all: List<Long> = listOf(GRASS, DIAMOND, GOLD, AMETHYST, REDSTONE, IRON)
+
+    // Backward-compatible aliases
+    const val CYAN: Long = DIAMOND
+    const val EMERALD: Long = GRASS
+    const val AMBER: Long = GOLD
+    const val VIOLET: Long = AMETHYST
+    const val CORAL: Long = REDSTONE
+    const val SKY: Long = DIAMOND
 }
 
 data class FloatingButtonProfile(
@@ -59,7 +67,8 @@ data class FloatingButtonProfile(
     val intervalDelayMs: Long = 0L,
     val separator: RepeatSeparator = RepeatSeparator.SPACE,
     val position: FloatingPosition = FloatingPosition(),
-    val colorHex: Long = ButtonPalette.CYAN,
+    val sizeDp: Int = DEFAULT_SIZE_DP,
+    val colorHex: Long = ButtonPalette.GRASS,
     val enabled: Boolean = true,
     val appendMode: Boolean = true,
     val pressEnterAfter: Boolean = false
@@ -100,6 +109,9 @@ data class FloatingButtonProfile(
 
     companion object {
         const val MAX_SPEED_VALUE = 2000
+        const val MIN_SIZE_DP = 32
+        const val MAX_SIZE_DP = 96
+        const val DEFAULT_SIZE_DP = 52
 
         fun defaultProfile(): FloatingButtonProfile = FloatingButtonProfile(
             id = "default_btn_1",
@@ -111,7 +123,8 @@ data class FloatingButtonProfile(
             intervalDelayMs = 0L,
             separator = RepeatSeparator.SPACE,
             position = FloatingPosition(0.90f, 0.56f),
-            colorHex = ButtonPalette.CYAN,
+            sizeDp = DEFAULT_SIZE_DP,
+            colorHex = ButtonPalette.GRASS,
             enabled = true,
             appendMode = true,
             pressEnterAfter = false

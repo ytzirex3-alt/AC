@@ -1,6 +1,9 @@
 package com.example.service
 
 import android.accessibilityservice.AccessibilityService
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.os.Build
 import android.os.Bundle
 import android.view.accessibility.AccessibilityEvent
@@ -25,17 +28,17 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 
 /**
- * Real Android AccessibilityService for instant press-and-hold continuous writing.
+ * Ultra-responsive floating-keyboard AccessibilityService.
  *
- * The moment the user presses down on a floating button, text streams continuously
- * into the focused input field at the EXACT user-configured speed (either words/sec
- * or chars/sec — e.g. 30, 500, 600, or any custom value up to 2000).
- * The moment the user lifts their finger, writing stops instantaneously.
+ * Fires synchronously on ACTION_DOWN and blasts text continuously until finger release.
+ * Targets ANY active/focused/text-capable node (does not strictly require isEditable),
+ * automatically falling back from direct ACTION_SET_TEXT to ACTION_PASTE so it works
+ * across standard EditTexts, WebViews, custom game chats, and cross-platform inputs.
  */
 class AutoWriterAccessibilityService : AccessibilityService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
-    private var lastFocusedEditable: AccessibilityNodeInfo? = null
+    private var lastTargetNode: AccessibilityNodeInfo? = null
     private var activeJob: Job? = null
 
     override fun onServiceConnected() {
@@ -49,16 +52,17 @@ class AutoWriterAccessibilityService : AccessibilityService() {
         if (event.packageName?.toString() == packageName) return
         when (event.eventType) {
             AccessibilityEvent.TYPE_VIEW_FOCUSED,
-            AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED -> {
+            AccessibilityEvent.TYPE_VIEW_TEXT_SELECTION_CHANGED,
+            AccessibilityEvent.TYPE_VIEW_CLICKED -> {
                 val source = event.source
-                if (source != null && source.isEditable) {
-                    lastFocusedEditable = source
+                if (source != null && isTextTargetCandidate(source)) {
+                    lastTargetNode = source
                 }
             }
             AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED,
             AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED -> {
-                findEditableNodeInActiveWindows()?.let { node ->
-                    lastFocusedEditable = node
+                resolveTargetNode(allowFallbackUnfocused = false)?.let { node ->
+                    lastTargetNode = node
                 }
             }
             else -> Unit
@@ -71,7 +75,7 @@ class AutoWriterAccessibilityService : AccessibilityService() {
 
     override fun onDestroy() {
         stopTypingNow()
-        lastFocusedEditable = null
+        lastTargetNode = null
         if (instance === this) {
             instance = null
         }
@@ -88,24 +92,8 @@ class AutoWriterAccessibilityService : AccessibilityService() {
             return
         }
 
-        val targetNode = resolveTargetEditableNode()
-        if (targetNode == null) {
-            _lastError.value = getString(R.string.a11y_no_target_toast)
-            showToast(getString(R.string.a11y_no_target_toast))
-            return
-        }
-
-        val baseExisting = if (profile.appendMode) {
-            val isHint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                targetNode.isShowingHintText
-            } else {
-                false
-            }
-            if (isHint) "" else targetNode.text?.toString().orEmpty()
-        } else {
-            ""
-        }
-
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val targetNode = resolveTargetNode(allowFallbackUnfocused = true)
         val exactSpeed = profile.speedCps.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE)
         val sepToken = profile.separator.token
         val textUnit = profile.text
@@ -116,47 +104,67 @@ class AutoWriterAccessibilityService : AccessibilityService() {
         _lastError.value = null
         _liveMeasuredCps.value = 0.0
 
+        // Fire the very first burst immediately without waiting for any delay or coroutine tick.
+        val baseExisting = if (targetNode != null && profile.appendMode) {
+            val isHint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                runCatching { targetNode.isShowingHintText }.getOrDefault(false)
+            } else {
+                false
+            }
+            if (isHint) "" else runCatching { targetNode.text?.toString().orEmpty() }.getOrDefault("")
+        } else {
+            ""
+        }
+
+        val buffer = StringBuilder(baseExisting)
+        var firstUnit = true
+        var charCursor = 0
+        val immediateChunk = when (speedUnit) {
+            SpeedUnit.WORDS_PER_SEC -> {
+                firstUnit = false
+                textUnit
+            }
+            SpeedUnit.CHARS_PER_SEC -> {
+                val firstLen = if (exactSpeed >= 60) {
+                    (exactSpeed / 60).coerceAtLeast(1).coerceAtMost(textUnit.length)
+                } else {
+                    1
+                }
+                charCursor = firstLen % textUnit.length
+                textUnit.substring(0, firstLen)
+            }
+        }
+
+        var usePasteFallback = false
+        var totalInsertedChars = 0
+
+        if (targetNode != null) {
+            buffer.append(immediateChunk)
+            val setOk = applySetText(targetNode, buffer.toString())
+            if (setOk) {
+                totalInsertedChars += immediateChunk.length
+            } else {
+                // Automatic floating-keyboard fallback via ACTION_PASTE for custom/non-editable fields.
+                usePasteFallback = true
+                if (applyPaste(clipboard, targetNode, immediateChunk)) {
+                    totalInsertedChars += immediateChunk.length
+                } else {
+                    copySilent(clipboard, profile.buildRepeatedPayload())
+                }
+            }
+        } else {
+            // No accessible node on screen yet — prepare instant clipboard paste without stalling.
+            copySilent(clipboard, profile.buildRepeatedPayload())
+            return
+        }
+
         activeJob = serviceScope.launch {
-            val buffer = StringBuilder(baseExisting)
-            var totalInsertedChars = 0
             var activeTypingNanos = 0L
             var peakCps = 0.0
-            var firstUnit = true
-            var charCursor = 0
             var carry = 0.0
             var lastTickNanos = System.nanoTime()
 
-            // Emit immediately on the very first press so there is zero perceived delay.
             try {
-                if (buffer.length < MAX_BUFFER_CHARS) {
-                    val immediateChunk = when (speedUnit) {
-                        SpeedUnit.WORDS_PER_SEC -> {
-                            firstUnit = false
-                            textUnit
-                        }
-                        SpeedUnit.CHARS_PER_SEC -> {
-                            val firstLen = if (exactSpeed >= 60) {
-                                (exactSpeed / 60).coerceAtLeast(1).coerceAtMost(textUnit.length)
-                            } else {
-                                1
-                            }
-                            charCursor = firstLen % textUnit.length
-                            textUnit.substring(0, firstLen)
-                        }
-                    }
-                    buffer.append(immediateChunk)
-                    totalInsertedChars += immediateChunk.length
-                    val ok = applyTextToNode(targetNode, buffer.toString())
-                    if (!ok) {
-                        val err = getString(R.string.a11y_blocked_toast)
-                        _lastError.value = err
-                        showToast(err)
-                        return@launch
-                    }
-                }
-
-                // ~16ms frame tick (60 Hz) batches updates cleanly so even 500–600 words/sec
-                // runs smoothly with one IPC call per frame instead of blocking the UI thread.
                 val frameTickMs = when {
                     speedUnit == SpeedUnit.WORDS_PER_SEC && exactSpeed <= 20 ->
                         max(16L, (1000L / exactSpeed).coerceAtMost(1000L))
@@ -179,7 +187,7 @@ class AutoWriterAccessibilityService : AccessibilityService() {
                     if (emitCount <= 0) continue
                     carry -= emitCount
 
-                    if (buffer.length >= MAX_BUFFER_CHARS) {
+                    if (!usePasteFallback && buffer.length >= MAX_BUFFER_CHARS) {
                         showToast(getString(R.string.a11y_buffer_limit_toast))
                         break
                     }
@@ -189,7 +197,7 @@ class AutoWriterAccessibilityService : AccessibilityService() {
                         SpeedUnit.WORDS_PER_SEC -> {
                             val safeWords = emitCount.coerceAtMost(MAX_WORDS_PER_FRAME)
                             repeat(safeWords) {
-                                if (buffer.length + batch.length + sepToken.length + textUnit.length > MAX_BUFFER_CHARS) {
+                                if (!usePasteFallback && buffer.length + batch.length + sepToken.length + textUnit.length > MAX_BUFFER_CHARS) {
                                     return@repeat
                                 }
                                 if (!firstUnit && sepToken.isNotEmpty()) {
@@ -202,7 +210,8 @@ class AutoWriterAccessibilityService : AccessibilityService() {
 
                         SpeedUnit.CHARS_PER_SEC -> {
                             val stream = if (sepToken.isNotEmpty()) textUnit + sepToken else textUnit
-                            val safeChars = emitCount.coerceAtMost(MAX_BUFFER_CHARS - buffer.length)
+                            val maxRoom = if (usePasteFallback) 500 else (MAX_BUFFER_CHARS - buffer.length)
+                            val safeChars = emitCount.coerceAtMost(maxRoom.coerceAtLeast(0))
                             repeat(safeChars) {
                                 batch.append(stream[charCursor])
                                 charCursor = (charCursor + 1) % stream.length
@@ -211,17 +220,22 @@ class AutoWriterAccessibilityService : AccessibilityService() {
                     }
 
                     if (batch.isEmpty()) continue
-                    buffer.append(batch)
-                    totalInsertedChars += batch.length
+                    val liveNode = resolveTargetNode(allowFallbackUnfocused = true) ?: targetNode
 
-                    val liveNode = resolveTargetEditableNode() ?: targetNode
-                    val applied = applyTextToNode(liveNode, buffer.toString())
-                    if (!applied) {
-                        val err = getString(R.string.a11y_blocked_toast)
-                        _lastError.value = err
-                        showToast(err)
-                        return@launch
+                    val injected = if (usePasteFallback) {
+                        applyPaste(clipboard, liveNode, batch.toString())
+                    } else {
+                        buffer.append(batch)
+                        if (applySetText(liveNode, buffer.toString())) {
+                            true
+                        } else {
+                            usePasteFallback = true
+                            applyPaste(clipboard, liveNode, batch.toString())
+                        }
                     }
+
+                    if (!injected) break
+                    totalInsertedChars += batch.length
 
                     val seconds = activeTypingNanos / 1_000_000_000.0
                     if (seconds > 0.01) {
@@ -231,7 +245,7 @@ class AutoWriterAccessibilityService : AccessibilityService() {
                     }
                 }
             } catch (_: CancellationException) {
-                // Expected immediately on finger release (ACTION_UP / ACTION_CANCEL).
+                // Expected immediately on finger release.
             } finally {
                 if (totalInsertedChars > 0) {
                     val app = application as? FloatingAutoWriterApp
@@ -258,7 +272,7 @@ class AutoWriterAccessibilityService : AccessibilityService() {
         _liveMeasuredCps.value = 0.0
     }
 
-    private fun applyTextToNode(node: AccessibilityNodeInfo, fullText: String): Boolean {
+    private fun applySetText(node: AccessibilityNodeInfo, fullText: String): Boolean {
         return try {
             val args = Bundle().apply {
                 putCharSequence(
@@ -280,49 +294,91 @@ class AutoWriterAccessibilityService : AccessibilityService() {
         }
     }
 
-    private fun resolveTargetEditableNode(): AccessibilityNodeInfo? {
-        findEditableNodeInActiveWindows()?.let {
-            lastFocusedEditable = it
-            return it
-        }
-        val cached = lastFocusedEditable ?: return null
+    private fun applyPaste(
+        clipboard: ClipboardManager,
+        node: AccessibilityNodeInfo,
+        chunk: String
+    ): Boolean {
         return try {
-            if (cached.refresh() && cached.isEditable) cached else null
+            clipboard.setPrimaryClip(ClipData.newPlainText("FAW", chunk))
+            node.performAction(AccessibilityNodeInfo.ACTION_PASTE)
         } catch (_: Exception) {
-            lastFocusedEditable = null
-            null
+            false
         }
     }
 
-    private fun findEditableNodeInActiveWindows(): AccessibilityNodeInfo? {
+    private fun copySilent(clipboard: ClipboardManager, text: String) {
+        if (text.isNotEmpty()) {
+            runCatching { clipboard.setPrimaryClip(ClipData.newPlainText("FAW", text)) }
+        }
+    }
+
+    private fun isTextTargetCandidate(node: AccessibilityNodeInfo): Boolean {
+        if (node.isEditable) return true
+        val actions = runCatching { node.actionList }.getOrDefault(emptyList())
+        return actions.any {
+            it.id == AccessibilityNodeInfo.ACTION_SET_TEXT ||
+                it.id == AccessibilityNodeInfo.ACTION_PASTE
+        }
+    }
+
+    private fun resolveTargetNode(allowFallbackUnfocused: Boolean): AccessibilityNodeInfo? {
+        // 1. Direct input focus in active window
         runCatching {
             rootInActiveWindow?.let { root ->
                 if (root.packageName?.toString() != packageName) {
-                    val inputFocus = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-                    if (inputFocus != null && inputFocus.isEditable) return inputFocus
-                    findFirstFocusedEditable(root)?.let { return it }
+                    root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let {
+                        if (isTextTargetCandidate(it) || allowFallbackUnfocused) return it
+                    }
+                    root.findFocus(AccessibilityNodeInfo.FOCUS_ACCESSIBILITY)?.let {
+                        if (isTextTargetCandidate(it)) return it
+                    }
+                    findCandidateNode(root, requireFocused = true)?.let { return it }
                 }
             }
         }
+
+        // 2. Scan all interactive windows (split-screen, game chat overlays, dialogs)
         runCatching {
             windows?.forEach { window ->
                 val root = window.root ?: return@forEach
                 if (root.packageName?.toString() == packageName) return@forEach
-                val inputFocus = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
-                if (inputFocus != null && inputFocus.isEditable) return inputFocus
-                findFirstFocusedEditable(root)?.let { return it }
+                root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)?.let {
+                    if (isTextTargetCandidate(it) || allowFallbackUnfocused) return it
+                }
+                findCandidateNode(root, requireFocused = true)?.let { return it }
+            }
+        }
+
+        // 3. Cached last focused target
+        lastTargetNode?.let { cached ->
+            val alive = runCatching { cached.refresh() }.getOrDefault(false)
+            if (alive) return cached
+        }
+
+        // 4. Unfocused text-capable candidate fallback (feels like a floating keyboard!)
+        if (allowFallbackUnfocused) {
+            runCatching {
+                rootInActiveWindow?.let { root ->
+                    if (root.packageName?.toString() != packageName) {
+                        findCandidateNode(root, requireFocused = false)?.let { return it }
+                    }
+                }
             }
         }
         return null
     }
 
-    private fun findFirstFocusedEditable(node: AccessibilityNodeInfo?): AccessibilityNodeInfo? {
+    private fun findCandidateNode(
+        node: AccessibilityNodeInfo?,
+        requireFocused: Boolean
+    ): AccessibilityNodeInfo? {
         if (node == null) return null
-        if (node.isEditable && node.isFocused) return node
+        val candidate = isTextTargetCandidate(node)
+        if (candidate && (!requireFocused || node.isFocused)) return node
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            val match = findFirstFocusedEditable(child)
-            if (match != null) return match
+            findCandidateNode(child, requireFocused)?.let { return it }
         }
         return null
     }
@@ -332,7 +388,6 @@ class AutoWriterAccessibilityService : AccessibilityService() {
     }
 
     companion object {
-        // Guard against Android Binder ~1MB TransactionTooLargeException during long high-speed holds.
         private const val MAX_BUFFER_CHARS = 180_000
         private const val MAX_WORDS_PER_FRAME = 120
 

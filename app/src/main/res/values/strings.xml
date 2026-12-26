@@ -1,7 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Floating Auto Writer</string>
-    <string name="app_subtitle">أزرار عائمة للكتابة المباشرة الفورية مثل Key Mapper</string>
+    <string name="app_subtitle">كيبورد عائم فوري بستايل الأخبار والبلوكات</string>
+    <string name="hero_badge_release">إصدار سريع • RELEASE</string>
 
     <!-- Navigation -->
     <string name="nav_home">الأزرار</string>
@@ -40,6 +41,7 @@
     <string name="label_button_name">نص قصير على الزر (1–3 أحرف)</string>
     <string name="hint_button_name">مثال: 1 أو HI</string>
     <string name="label_button_color">لون الزر</string>
+    <string name="label_button_size">حجم الزر العائم (dp)</string>
     <string name="label_append_mode">إضافة بعد النص الموجود</string>
     <string name="label_append_desc">عند إيقافه يتم استبدال محتوى الحقل</string>
     <string name="label_press_enter">إرسال / Enter بعد الانتهاء</string>

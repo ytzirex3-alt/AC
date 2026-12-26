@@ -198,10 +198,16 @@ class FloatingOverlayService : Service() {
                 attachButtonView(profile, isTyping)
             } else {
                 val positionChanged = existing.profile.position != profile.position
+                val sizeChanged = existing.profile.sizeDp != profile.sizeDp
                 existing.profile = profile
                 styleButtonView(existing.view, profile, isTyping)
                 existing.view.visibility = View.VISIBLE
-                if (positionChanged) {
+                if (sizeChanged) {
+                    val newPx = dp(profile.sizeDp.coerceIn(FloatingButtonProfile.MIN_SIZE_DP, FloatingButtonProfile.MAX_SIZE_DP))
+                    existing.params.width = newPx
+                    existing.params.height = newPx
+                    applyPosition(existing)
+                } else if (positionChanged) {
                     applyPosition(existing)
                 }
             }
@@ -213,7 +219,7 @@ class FloatingOverlayService : Service() {
     private fun attachButtonView(profile: FloatingButtonProfile, isTyping: Boolean) {
         if (!canDrawOverlay()) return
 
-        val sizePx = dp(BUTTON_SIZE_DP)
+        val sizePx = dp(profile.sizeDp.coerceIn(FloatingButtonProfile.MIN_SIZE_DP, FloatingButtonProfile.MAX_SIZE_DP))
         val view = TextView(this).apply {
             gravity = Gravity.CENTER
             includeFontPadding = false
@@ -271,9 +277,11 @@ class FloatingOverlayService : Service() {
 
     private fun styleButtonView(view: TextView, profile: FloatingButtonProfile, isTyping: Boolean) {
         val accentColor = profile.colorHex.toInt()
-        val fillColor = if (isTyping) accentColor else Color.parseColor("#E80E1420")
-        val textColor = if (isTyping) Color.parseColor("#041A24") else accentColor
+        val fillColor = if (isTyping) accentColor else Color.parseColor("#EB262423")
+        val textColor = if (isTyping) Color.parseColor("#171615") else accentColor
         val strokeColor = if (isTyping) Color.WHITE else accentColor
+        val safeSize = profile.sizeDp.coerceIn(FloatingButtonProfile.MIN_SIZE_DP, FloatingButtonProfile.MAX_SIZE_DP)
+        val scaledTextSp = (safeSize * 0.27f).coerceIn(11f, 24f)
 
         view.text = when {
             isTyping && isHoldTyping -> "⚡"
@@ -284,13 +292,15 @@ class FloatingOverlayService : Service() {
         view.setTextSize(
             TypedValue.COMPLEX_UNIT_SP,
             when {
-                isTyping -> 16f
-                profile.displayBadge().length >= 3 -> 11f
-                else -> 14f
+                isTyping -> (scaledTextSp + 2f).coerceAtMost(26f)
+                profile.displayBadge().length >= 3 -> (scaledTextSp * 0.78f).coerceAtLeast(9.5f)
+                else -> scaledTextSp
             }
         )
+        // Sharp Minecraft-style beveled block floating key!
         view.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = dp(4).toFloat()
             setColor(fillColor)
             setStroke(dp(if (isTyping) 3 else 2), strokeColor)
         }
@@ -321,7 +331,7 @@ class FloatingOverlayService : Service() {
     private fun applyPosition(entry: OverlayEntry) {
         val (screenW, screenH) = screenSizePx()
         val clamped = entry.profile.position.clamped()
-        val sizePx = dp(BUTTON_SIZE_DP)
+        val sizePx = dp(entry.profile.sizeDp.coerceIn(FloatingButtonProfile.MIN_SIZE_DP, FloatingButtonProfile.MAX_SIZE_DP))
         entry.params.x = ((screenW - sizePx) * clamped.xFraction)
             .toInt()
             .coerceIn(0, (screenW - sizePx).coerceAtLeast(0))
@@ -459,7 +469,6 @@ class FloatingOverlayService : Service() {
         const val ACTION_SHOW = "com.example.floatingwriter.ACTION_SHOW"
         const val ACTION_HIDE = "com.example.floatingwriter.ACTION_HIDE"
         const val ACTION_STOP = "com.example.floatingwriter.ACTION_STOP"
-        private const val BUTTON_SIZE_DP = 48
 
         private val _isServiceRunning = MutableStateFlow(false)
         val isServiceRunning: StateFlow<Boolean> = _isServiceRunning.asStateFlow()

@@ -6,19 +6,20 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,18 +32,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.ui.theme.GrassHighlight
+import com.example.ui.theme.GrassPrimary
+import com.example.ui.theme.GrassShadow
 import com.example.ui.theme.JetBrainsMonoFontFamily
 import java.text.NumberFormat
 import java.util.Locale
 
+/**
+ * Chunky beveled block card inspired by Minecraft.net editorial news cards.
+ */
 @Composable
 fun ObsidianCard(
     modifier: Modifier = Modifier,
@@ -50,20 +57,85 @@ fun ObsidianCard(
     borderColor: Color = MaterialTheme.colorScheme.outline,
     content: @Composable ColumnScope.() -> Unit
 ) {
+    val shape = RoundedCornerShape(4.dp)
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.medium,
+        shape = shape,
         color = containerColor,
-        border = BorderStroke(1.dp, borderColor),
-        tonalElevation = 1.dp
+        border = BorderStroke(1.5.dp, borderColor),
+        tonalElevation = 0.dp
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
+        Column(modifier = Modifier.fillMaxWidth()) {
+            // Subtle crisp top highlight edge like a stone/basalt block
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp)
+                    .background(Color.White.copy(alpha = 0.06f))
+            )
+            Column(
+                modifier = Modifier.padding(14.dp),
+                content = content
+            )
+        }
+    }
+}
+
+/**
+ * Signature 3D-bevel action button (top highlight stripe + bottom shadow lip).
+ */
+@Composable
+fun BlockActionButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    baseColor: Color = GrassPrimary,
+    topHighlight: Color = GrassHighlight,
+    bottomShadow: Color = GrassShadow,
+    contentColor: Color = Color.White,
+    enabled: Boolean = true,
+    content: @Composable RowScope.() -> Unit
+) {
+    val effectiveBase = if (enabled) baseColor else MaterialTheme.colorScheme.surfaceVariant
+    val effectiveTop = if (enabled) topHighlight else MaterialTheme.colorScheme.outlineVariant
+    val effectiveBottom = if (enabled) bottomShadow else MaterialTheme.colorScheme.outline
+    val shape = RoundedCornerShape(3.dp)
+
+    Column(
+        modifier = modifier
+            .height(50.dp)
+            .clip(shape)
+            .background(effectiveBottom)
+            .border(1.dp, Color.Black.copy(alpha = 0.45f), shape)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(3.dp)
+                .background(effectiveTop)
+        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f)
+                .background(effectiveBase)
+                .padding(horizontal = 14.dp),
+            horizontalArrangement = Arrangement.Center,
+            verticalAlignment = Alignment.CenterVertically,
             content = content
+        )
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(4.dp)
+                .background(effectiveBottom)
         )
     }
 }
 
+/**
+ * Sharp blocky Minecraft.net news-tag badge.
+ */
 @Composable
 fun StatusPill(
     label: String,
@@ -75,26 +147,25 @@ fun StatusPill(
     val animatedDot by animateColorAsState(dotColor, label = "status_dot")
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(50),
+        shape = RoundedCornerShape(2.dp),
         color = containerColor,
-        border = BorderStroke(1.dp, animatedDot.copy(alpha = 0.35f))
+        border = BorderStroke(1.dp, animatedDot.copy(alpha = 0.65f))
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
         ) {
             Box(
                 modifier = Modifier
                     .size(8.dp)
-                    .clip(CircleShape)
                     .background(animatedDot)
             )
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelMedium,
                 color = contentColor,
-                fontWeight = FontWeight.SemiBold
+                fontWeight = FontWeight.Bold
             )
         }
     }
@@ -110,39 +181,47 @@ fun MetricTile(
 ) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(4.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLowest,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)
+        border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.outline)
     ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
-        ) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+        Column {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(accent)
+            )
+            Column(
+                modifier = Modifier.padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                Icon(
-                    imageVector = icon,
-                    contentDescription = null,
-                    tint = accent,
-                    modifier = Modifier.size(16.dp)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
                 Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = value,
+                    fontFamily = JetBrainsMonoFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 18.sp,
+                    color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1
                 )
             }
-            Text(
-                text = value,
-                fontFamily = JetBrainsMonoFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 18.sp,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1
-            )
         }
     }
 }
@@ -178,7 +257,6 @@ fun SpeedGauge(
             val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
             val topLeft = Offset(inset, inset)
 
-            // Base arc track
             drawArc(
                 color = trackColor,
                 startAngle = 140f,
@@ -186,34 +264,26 @@ fun SpeedGauge(
                 useCenter = false,
                 topLeft = topLeft,
                 size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                style = Stroke(width = strokePx, cap = StrokeCap.Butt)
             )
-
-            // Subtle target arc indicator
             drawArc(
-                color = targetMarkerColor.copy(alpha = 0.28f),
+                color = targetMarkerColor.copy(alpha = 0.32f),
                 startAngle = 140f,
                 sweepAngle = 260f * targetFraction,
                 useCenter = false,
                 topLeft = topLeft,
                 size = arcSize,
-                style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                style = Stroke(width = strokePx, cap = StrokeCap.Butt)
             )
-
-            // Active measured speed sweep
             if (measuredFraction > 0.004f) {
                 drawArc(
-                    brush = Brush.sweepGradient(
-                        0.0f to primaryColor,
-                        0.5f to secondaryColor,
-                        1.0f to primaryColor
-                    ),
+                    color = if (measuredFraction > 0.5f) secondaryColor else primaryColor,
                     startAngle = 140f,
                     sweepAngle = 260f * measuredFraction,
                     useCenter = false,
                     topLeft = topLeft,
                     size = arcSize,
-                    style = Stroke(width = strokePx, cap = StrokeCap.Round)
+                    style = Stroke(width = strokePx, cap = StrokeCap.Butt)
                 )
             }
         }
@@ -239,8 +309,9 @@ fun SpeedGauge(
             )
             Spacer(modifier = Modifier.height(6.dp))
             Surface(
-                shape = RoundedCornerShape(50),
-                color = MaterialTheme.colorScheme.tertiaryContainer
+                shape = RoundedCornerShape(2.dp),
+                color = MaterialTheme.colorScheme.tertiaryContainer,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.5f))
             ) {
                 Row(
                     modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),

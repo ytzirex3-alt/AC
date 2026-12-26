@@ -1,6 +1,7 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -16,7 +17,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -34,9 +34,6 @@ import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.TextFields
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -47,11 +44,11 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -61,6 +58,7 @@ import com.example.R
 import com.example.data.FloatingButtonProfile
 import com.example.data.ServiceStatus
 import com.example.ui.MainUiState
+import com.example.ui.components.BlockActionButton
 import com.example.ui.components.MetricTile
 import com.example.ui.components.ObsidianCard
 import com.example.ui.components.StatusPill
@@ -86,24 +84,11 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val settings = uiState.settings
-    val glowColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
-    val bgColor = MaterialTheme.colorScheme.background
 
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(bgColor)
-            .drawBehind {
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(glowColor, bgColor.copy(alpha = 0f)),
-                        center = Offset(size.width * 0.25f, size.height * 0.04f),
-                        radius = size.width * 0.85f
-                    ),
-                    center = Offset(size.width * 0.25f, size.height * 0.04f),
-                    radius = size.width * 0.85f
-                )
-            },
+            .background(MaterialTheme.colorScheme.background),
         contentAlignment = Alignment.TopCenter
     ) {
         Column(
@@ -111,302 +96,353 @@ fun HomeScreen(
                 .fillMaxSize()
                 .widthIn(max = 680.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Header
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
+            // Minecraft.net-Style Featured News Hero Banner
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(190.dp)
+                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Image(
+                    painter = painterResource(id = R.drawable.hero_voxel_banner_1798298802396),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize()
+                )
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(
+                            Brush.verticalGradient(
+                                0.0f to Color(0x33171615),
+                                0.55f to Color(0x99171615),
+                                1.0f to MaterialTheme.colorScheme.background
+                            )
+                        )
+                )
+
+                // Top-end theme toggle over banner
+                IconButton(
+                    onClick = onToggleTheme,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(8.dp)
+                        .testTag("theme_toggle_button")
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(3.dp),
+                        color = Color(0xAA171615),
+                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
+                    ) {
+                        Icon(
+                            imageVector = if (settings.darkMode) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
+                            contentDescription = stringResource(R.string.cd_theme_toggle),
+                            tint = Color.White,
+                            modifier = Modifier.padding(6.dp)
+                        )
+                    }
+                }
+
+                // Editorial headline & badge bottom-aligned
+                Column(
+                    modifier = Modifier
+                        .align(Alignment.BottomStart)
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(2.dp),
+                        color = MaterialTheme.colorScheme.tertiary
+                    ) {
+                        Text(
+                            text = stringResource(R.string.hero_badge_release),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF1A1200),
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.headlineSmall,
-                        color = MaterialTheme.colorScheme.onBackground
+                        style = MaterialTheme.typography.displaySmall,
+                        color = Color.White
                     )
                     Text(
                         text = stringResource(R.string.app_subtitle),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = Color(0xFFDAD6CE),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(
-                    onClick = onToggleTheme,
-                    modifier = Modifier.testTag("theme_toggle_button")
-                ) {
-                    Icon(
-                        imageVector = if (settings.darkMode) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
-                        contentDescription = stringResource(R.string.cd_theme_toggle),
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
             }
 
-            // Dual Service Status Deck (Overlay + Direct Accessibility Typing)
-            ObsidianCard(
-                borderColor = if (uiState.serviceStatus == ServiceStatus.ACTIVE_VISIBLE && uiState.permissions.accessibilityEnabled) {
-                    MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
-                } else {
-                    MaterialTheme.colorScheme.outline
-                }
+            Column(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val (overlayLabel, overlayDot, overlayBg, overlayFg) = when {
-                        !uiState.permissions.overlayGranted -> StatusStyle(
-                            stringResource(R.string.service_status_needs_permission),
-                            MaterialTheme.colorScheme.tertiary,
-                            MaterialTheme.colorScheme.tertiaryContainer,
-                            MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                        uiState.serviceStatus == ServiceStatus.ACTIVE_VISIBLE -> StatusStyle(
-                            stringResource(R.string.service_status_active),
-                            MaterialTheme.colorScheme.secondary,
-                            MaterialTheme.colorScheme.secondaryContainer,
-                            MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        uiState.serviceStatus == ServiceStatus.ACTIVE_HIDDEN -> StatusStyle(
-                            stringResource(R.string.service_status_hidden),
-                            MaterialTheme.colorScheme.tertiary,
-                            MaterialTheme.colorScheme.tertiaryContainer,
-                            MaterialTheme.colorScheme.onTertiaryContainer
-                        )
-                        else -> StatusStyle(
-                            stringResource(R.string.service_status_stopped),
-                            MaterialTheme.colorScheme.outlineVariant,
-                            MaterialTheme.colorScheme.surfaceVariant,
-                            MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    StatusPill(overlayLabel, overlayDot, overlayBg, overlayFg)
-                    Text(
-                        text = "${settings.enabledButtonsCount()}/${settings.buttons.size}",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Accessibility Direct-Typing Status Row
-                Surface(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(enabled = !uiState.permissions.accessibilityEnabled) {
-                            onRequestAccessibility()
-                        }
-                        .testTag("a11y_status_banner"),
-                    shape = RoundedCornerShape(12.dp),
-                    color = if (uiState.permissions.accessibilityEnabled) {
-                        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+                // Service Control Deck
+                ObsidianCard(
+                    borderColor = if (uiState.serviceStatus == ServiceStatus.ACTIVE_VISIBLE && uiState.permissions.accessibilityEnabled) {
+                        MaterialTheme.colorScheme.primary
                     } else {
-                        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.65f)
+                        MaterialTheme.colorScheme.outline
                     }
                 ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.AccessibilityNew,
-                                contentDescription = null,
-                                tint = if (uiState.permissions.accessibilityEnabled) {
-                                    MaterialTheme.colorScheme.secondary
-                                } else {
-                                    MaterialTheme.colorScheme.error
-                                },
-                                modifier = Modifier.size(20.dp)
-                            )
-                            Text(
-                                text = stringResource(R.string.perm_a11y_title),
-                                style = MaterialTheme.typography.labelLarge,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                        Text(
-                            text = stringResource(
-                                if (uiState.permissions.accessibilityEnabled) R.string.a11y_connected
-                                else R.string.btn_grant_permission
-                            ),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = if (uiState.permissions.accessibilityEnabled) {
-                                MaterialTheme.colorScheme.onSecondaryContainer
-                            } else {
-                                MaterialTheme.colorScheme.onErrorContainer
-                            }
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Start / Hide / Show / Stop controls
-                if (uiState.serviceStatus == ServiceStatus.STOPPED) {
-                    Button(
-                        onClick = onEnableFloating,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(50.dp)
-                            .testTag("enable_floating_button"),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.btn_enable_floating))
-                    }
-                } else {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        if (uiState.serviceStatus == ServiceStatus.ACTIVE_VISIBLE) {
-                            FilledTonalButton(
-                                onClick = onHideFloating,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("hide_floating_button"),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Icon(Icons.Filled.VisibilityOff, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.btn_hide_floating))
-                            }
-                        } else {
-                            Button(
-                                onClick = onShowFloating,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(48.dp)
-                                    .testTag("show_floating_button"),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Icon(Icons.Filled.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.btn_show_floating))
-                            }
+                        val (overlayLabel, overlayDot, overlayBg, overlayFg) = when {
+                            !uiState.permissions.overlayGranted -> StatusStyle(
+                                stringResource(R.string.service_status_needs_permission),
+                                MaterialTheme.colorScheme.tertiary,
+                                MaterialTheme.colorScheme.tertiaryContainer,
+                                MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                            uiState.serviceStatus == ServiceStatus.ACTIVE_VISIBLE -> StatusStyle(
+                                stringResource(R.string.service_status_active),
+                                MaterialTheme.colorScheme.primary,
+                                MaterialTheme.colorScheme.primaryContainer,
+                                MaterialTheme.colorScheme.onPrimaryContainer
+                            )
+                            uiState.serviceStatus == ServiceStatus.ACTIVE_HIDDEN -> StatusStyle(
+                                stringResource(R.string.service_status_hidden),
+                                MaterialTheme.colorScheme.tertiary,
+                                MaterialTheme.colorScheme.tertiaryContainer,
+                                MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                            else -> StatusStyle(
+                                stringResource(R.string.service_status_stopped),
+                                MaterialTheme.colorScheme.outlineVariant,
+                                MaterialTheme.colorScheme.surfaceVariant,
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            )
                         }
+                        StatusPill(overlayLabel, overlayDot, overlayBg, overlayFg)
+                        Text(
+                            text = "${settings.enabledButtonsCount()}/${settings.buttons.size}",
+                            fontFamily = JetBrainsMonoFontFamily,
+                            fontSize = 12.sp,
+                            color = MaterialTheme.colorScheme.secondary,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
 
-                        Button(
-                            onClick = onStopFloating,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.errorContainer,
-                                contentColor = MaterialTheme.colorScheme.onErrorContainer
-                            ),
+                    Spacer(modifier = Modifier.height(10.dp))
+
+                    // Accessibility status block
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(enabled = !uiState.permissions.accessibilityEnabled) {
+                                onRequestAccessibility()
+                            }
+                            .testTag("a11y_status_banner"),
+                        shape = RoundedCornerShape(3.dp),
+                        color = if (uiState.permissions.accessibilityEnabled) {
+                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+                        } else {
+                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f)
+                        },
+                        border = BorderStroke(
+                            1.dp,
+                            if (uiState.permissions.accessibilityEnabled) {
+                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
+                            } else {
+                                MaterialTheme.colorScheme.error.copy(alpha = 0.65f)
+                            }
+                        )
+                    ) {
+                        Row(
                             modifier = Modifier
-                                .weight(1f)
-                                .height(48.dp)
-                                .testTag("stop_floating_button"),
-                            shape = RoundedCornerShape(14.dp)
+                                .fillMaxWidth()
+                                .padding(horizontal = 12.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
                         ) {
-                            Icon(Icons.Filled.Stop, contentDescription = null, modifier = Modifier.size(18.dp))
-                            Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.btn_stop_floating))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.AccessibilityNew,
+                                    contentDescription = null,
+                                    tint = if (uiState.permissions.accessibilityEnabled) {
+                                        MaterialTheme.colorScheme.secondary
+                                    } else {
+                                        MaterialTheme.colorScheme.error
+                                    },
+                                    modifier = Modifier.size(20.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.perm_a11y_title),
+                                    style = MaterialTheme.typography.labelLarge,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Text(
+                                text = stringResource(
+                                    if (uiState.permissions.accessibilityEnabled) R.string.a11y_connected
+                                    else R.string.btn_grant_permission
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = if (uiState.permissions.accessibilityEnabled) {
+                                    MaterialTheme.colorScheme.onSecondaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onErrorContainer
+                                }
+                            )
                         }
                     }
-                }
 
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = stringResource(R.string.a11y_tap_hint),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+                    Spacer(modifier = Modifier.height(12.dp))
 
-            // Stats Row
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                MetricTile(
-                    label = stringResource(R.string.stats_total_chars),
-                    value = formatCompactNumber(settings.totalCharsWritten),
-                    icon = Icons.Outlined.TextFields,
-                    accent = MaterialTheme.colorScheme.primary,
-                    modifier = Modifier.weight(1f)
-                )
-                MetricTile(
-                    label = stringResource(R.string.stats_peak_speed),
-                    value = formatCps(settings.peakMeasuredCps),
-                    icon = Icons.Outlined.Analytics,
-                    accent = MaterialTheme.colorScheme.secondary,
-                    modifier = Modifier.weight(1f)
-                )
-            }
+                    // Chunky 3D-Bevel Primary Controls
+                    if (uiState.serviceStatus == ServiceStatus.STOPPED) {
+                        BlockActionButton(
+                            onClick = onEnableFloating,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("enable_floating_button")
+                        ) {
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White)
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.btn_enable_floating),
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
+                    } else {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            if (uiState.serviceStatus == ServiceStatus.ACTIVE_VISIBLE) {
+                                BlockActionButton(
+                                    onClick = onHideFloating,
+                                    baseColor = Color(0xFF474340),
+                                    topHighlight = Color(0xFF66605C),
+                                    bottomShadow = Color(0xFF2B2826),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("hide_floating_button")
+                                ) {
+                                    Icon(Icons.Filled.VisibilityOff, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(stringResource(R.string.btn_hide_floating), color = Color.White, fontWeight = FontWeight.Bold)
+                                }
+                            } else {
+                                BlockActionButton(
+                                    onClick = onShowFloating,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("show_floating_button")
+                                ) {
+                                    Icon(Icons.Filled.Visibility, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text(stringResource(R.string.btn_show_floating), color = Color.White, fontWeight = FontWeight.Bold)
+                                }
+                            }
 
-            // Section Header: Multi-Button Key Mapper List
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(R.string.section_buttons_list),
-                    style = MaterialTheme.typography.titleLarge
-                )
-                FilledTonalButton(
-                    onClick = onAddButton,
-                    modifier = Modifier
-                        .height(48.dp)
-                        .testTag("add_floating_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    colors = ButtonDefaults.filledTonalButtonColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer,
-                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer
-                    )
-                ) {
-                    Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text(stringResource(R.string.btn_add_button))
-                }
-            }
+                            BlockActionButton(
+                                onClick = onStopFloating,
+                                baseColor = Color(0xFFB82E2E),
+                                topHighlight = Color(0xFFE05252),
+                                bottomShadow = Color(0xFF7A1A1A),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("stop_floating_button")
+                            ) {
+                                Icon(Icons.Filled.Stop, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(stringResource(R.string.btn_stop_floating), color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
 
-            if (settings.buttons.isEmpty()) {
-                ObsidianCard {
-                    Text(stringResource(R.string.empty_buttons_title), style = MaterialTheme.typography.titleMedium)
-                    Spacer(modifier = Modifier.height(4.dp))
+                    Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        stringResource(R.string.empty_buttons_desc),
-                        style = MaterialTheme.typography.bodyMedium,
+                        text = stringResource(R.string.a11y_tap_hint),
+                        style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-            } else {
-                settings.buttons.forEach { button ->
-                    FloatingButtonProfileCard(
-                        profile = button,
-                        isTyping = uiState.activeTypingButtonId == button.id,
-                        onToggleEnabled = { enabled -> onToggleButtonEnabled(button.id, enabled) },
-                        onEdit = { onEditButton(button) },
-                        onPlace = { onOpenPositionPicker(button.id) },
-                        onTest = { onOpenLabForButton(button.id) },
-                        onDelete = { onDeleteButton(button.id) },
-                        canDelete = settings.buttons.size > 1
+
+                // Editorial Stats Row
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    MetricTile(
+                        label = stringResource(R.string.stats_total_chars),
+                        value = formatCompactNumber(settings.totalCharsWritten),
+                        icon = Icons.Outlined.TextFields,
+                        accent = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    MetricTile(
+                        label = stringResource(R.string.stats_peak_speed),
+                        value = formatCps(settings.peakMeasuredCps),
+                        icon = Icons.Outlined.Analytics,
+                        accent = MaterialTheme.colorScheme.tertiary,
+                        modifier = Modifier.weight(1f)
                     )
                 }
-            }
 
-            Spacer(modifier = Modifier.height(16.dp))
+                // Multi-Button Key-Mapper Header
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.section_buttons_list),
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    BlockActionButton(
+                        onClick = onAddButton,
+                        modifier = Modifier.testTag("add_floating_button")
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Text(stringResource(R.string.btn_add_button), color = Color.White, fontWeight = FontWeight.Bold)
+                    }
+                }
+
+                if (settings.buttons.isEmpty()) {
+                    ObsidianCard {
+                        Text(stringResource(R.string.empty_buttons_title), style = MaterialTheme.typography.titleMedium)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Text(
+                            stringResource(R.string.empty_buttons_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                } else {
+                    settings.buttons.forEach { button ->
+                        FloatingButtonProfileCard(
+                            profile = button,
+                            isTyping = uiState.activeTypingButtonId == button.id,
+                            onToggleEnabled = { enabled -> onToggleButtonEnabled(button.id, enabled) },
+                            onEdit = { onEditButton(button) },
+                            onPlace = { onOpenPositionPicker(button.id) },
+                            onTest = { onOpenLabForButton(button.id) },
+                            onDelete = { onDeleteButton(button.id) },
+                            canDelete = settings.buttons.size > 1
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -432,17 +468,17 @@ private fun FloatingButtonProfileCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Color orb badge
+            // Blocky floating key icon preview
             Surface(
                 modifier = Modifier.size(46.dp),
-                shape = CircleShape,
+                shape = RoundedCornerShape(4.dp),
                 color = if (isTyping) accent else MaterialTheme.colorScheme.surfaceContainerLowest,
                 border = BorderStroke(2.dp, accent)
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Text(
-                        text = if (isTyping) "■" else profile.displayBadge(),
-                        color = if (isTyping) Color(0xFF041A24) else accent,
+                        text = if (isTyping) "⚡" else profile.displayBadge(),
+                        color = if (isTyping) Color(0xFF171615) else accent,
                         fontWeight = FontWeight.Bold,
                         fontSize = if (profile.displayBadge().length >= 3) 12.sp else 15.sp
                     )
@@ -467,7 +503,7 @@ private fun FloatingButtonProfileCard(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = profile.speedBadge(),
+                        text = "${profile.speedBadge()} • ${profile.sizeDp}dp",
                         fontFamily = JetBrainsMonoFontFamily,
                         fontSize = 11.sp,
                         color = accent
@@ -476,7 +512,7 @@ private fun FloatingButtonProfileCard(
                         Text(
                             text = stringResource(R.string.active_typing_badge),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.secondary
+                            color = MaterialTheme.colorScheme.primary
                         )
                     }
                 }
@@ -502,7 +538,7 @@ private fun FloatingButtonProfileCard(
                     .weight(1f)
                     .height(48.dp)
                     .testTag("edit_button_${profile.id}"),
-                shape = RoundedCornerShape(12.dp)
+                shape = RoundedCornerShape(3.dp)
             ) {
                 Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
                 Spacer(modifier = Modifier.width(4.dp))
@@ -515,7 +551,7 @@ private fun FloatingButtonProfileCard(
                 Icon(
                     imageVector = Icons.Filled.OpenWith,
                     contentDescription = stringResource(R.string.cd_place_button),
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = MaterialTheme.colorScheme.secondary
                 )
             }
             IconButton(
@@ -525,7 +561,7 @@ private fun FloatingButtonProfileCard(
                 Icon(
                     imageVector = Icons.Filled.Speed,
                     contentDescription = stringResource(R.string.cd_test_button),
-                    tint = MaterialTheme.colorScheme.secondary
+                    tint = MaterialTheme.colorScheme.primary
                 )
             }
             if (canDelete) {

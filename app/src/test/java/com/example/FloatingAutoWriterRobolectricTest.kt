@@ -67,7 +67,8 @@ class FloatingAutoWriterRobolectricTest {
             speedCps = 500,
             speedUnit = com.example.data.SpeedUnit.WORDS_PER_SEC,
             position = FloatingPosition(0.15f, 0.25f),
-            colorHex = ButtonPalette.EMERALD
+            colorHex = ButtonPalette.EMERALD,
+            sizeDp = 72
         )
         val btnB = FloatingButtonProfile(
             id = "btn_beta",
@@ -77,7 +78,8 @@ class FloatingAutoWriterRobolectricTest {
             speedCps = 600,
             speedUnit = com.example.data.SpeedUnit.CHARS_PER_SEC,
             position = FloatingPosition(0.85f, 0.72f),
-            colorHex = ButtonPalette.CORAL
+            colorHex = ButtonPalette.CORAL,
+            sizeDp = 150
         )
 
         repo.upsertButton(btnA)
@@ -94,9 +96,11 @@ class FloatingAutoWriterRobolectricTest {
         assertEquals(0.44f, loadedA.position.yFraction, 0.001f)
         assertEquals(500, loadedA.speedCps)
         assertEquals(com.example.data.SpeedUnit.WORDS_PER_SEC, loadedA.speedUnit)
+        assertEquals(72, loadedA.sizeDp)
         assertEquals(0.85f, loadedB!!.position.xFraction, 0.001f)
         assertEquals(600, loadedB.speedCps)
         assertEquals(com.example.data.SpeedUnit.CHARS_PER_SEC, loadedB.speedUnit)
+        assertEquals(FloatingButtonProfile.MAX_SIZE_DP, loadedB.sizeDp)
 
         repo.deleteButton("btn_alpha")
         assertTrue(repo.getSnapshot().buttons.none { it.id == "btn_alpha" })

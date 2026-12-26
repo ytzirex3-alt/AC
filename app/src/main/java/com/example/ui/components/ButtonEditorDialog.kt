@@ -15,13 +15,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -70,6 +68,7 @@ fun ButtonEditorDialog(
     var speedValue by remember(initialProfile.id) { mutableIntStateOf(initialProfile.speedCps) }
     var speedText by remember(initialProfile.id) { mutableStateOf(initialProfile.speedCps.toString()) }
     var speedUnit by remember(initialProfile.id) { mutableStateOf(initialProfile.speedUnit) }
+    var sizeDp by remember(initialProfile.id) { mutableIntStateOf(initialProfile.sizeDp) }
     var separator by remember(initialProfile.id) { mutableStateOf(initialProfile.separator) }
     var colorHex by remember(initialProfile.id) { mutableLongStateOf(initialProfile.colorHex) }
     var appendMode by remember(initialProfile.id) { mutableStateOf(initialProfile.appendMode) }
@@ -81,10 +80,10 @@ fun ButtonEditorDialog(
         Surface(
             modifier = Modifier
                 .fillMaxWidth(0.94f)
-                .heightIn(max = 680.dp),
-            shape = RoundedCornerShape(24.dp),
+                .heightIn(max = 700.dp),
+            shape = RoundedCornerShape(4.dp),
             color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+            border = BorderStroke(2.dp, MaterialTheme.colorScheme.outlineVariant)
         ) {
             Column(
                 modifier = Modifier
@@ -101,9 +100,10 @@ fun ButtonEditorDialog(
                         text = stringResource(if (isNew) R.string.dialog_add_button else R.string.dialog_edit_button),
                         style = MaterialTheme.typography.titleLarge
                     )
+                    // Live scaled blocky button preview
                     Surface(
-                        modifier = Modifier.size(44.dp),
-                        shape = CircleShape,
+                        modifier = Modifier.size(sizeDp.coerceIn(32, 76).dp),
+                        shape = RoundedCornerShape(4.dp),
                         color = MaterialTheme.colorScheme.surfaceContainerLowest,
                         border = BorderStroke(2.dp, Color(colorHex))
                     ) {
@@ -112,7 +112,7 @@ fun ButtonEditorDialog(
                                 text = label.trim().take(3).ifEmpty { "A" },
                                 color = Color(colorHex),
                                 fontWeight = FontWeight.Bold,
-                                fontSize = if (label.trim().length >= 3) 11.sp else 14.sp
+                                fontSize = (sizeDp * 0.25f).coerceIn(10f, 19f).sp
                             )
                         }
                     }
@@ -125,13 +125,13 @@ fun ButtonEditorDialog(
                     label = { Text(stringResource(R.string.label_button_name)) },
                     placeholder = { Text(stringResource(R.string.hint_button_name)) },
                     singleLine = true,
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(3.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("editor_label_input")
                 )
 
-                // Color picker
+                // Color block swatches
                 Text(
                     text = stringResource(R.string.label_button_color),
                     style = MaterialTheme.typography.labelMedium,
@@ -139,15 +139,15 @@ fun ButtonEditorDialog(
                 )
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     ButtonPalette.all.forEach { hex ->
                         val selected = colorHex == hex
                         Box(
                             modifier = Modifier
                                 .size(48.dp)
-                                .clip(CircleShape)
-                                .background(Color(hex).copy(alpha = if (selected) 1f else 0.35f))
+                                .clip(RoundedCornerShape(3.dp))
+                                .background(Color(hex).copy(alpha = if (selected) 1f else 0.42f))
                                 .clickable { colorHex = hex },
                             contentAlignment = Alignment.Center
                         ) {
@@ -155,11 +155,56 @@ fun ButtonEditorDialog(
                                 Icon(
                                     imageVector = Icons.Filled.Check,
                                     contentDescription = null,
-                                    tint = Color(0xFF041A24),
+                                    tint = Color(0xFF171615),
                                     modifier = Modifier.size(20.dp)
                                 )
                             }
                         }
+                    }
+                }
+
+                // Button Size Control
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.label_button_size),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = "${sizeDp}dp",
+                        fontFamily = JetBrainsMonoFontFamily,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.tertiary
+                    )
+                }
+                Slider(
+                    value = sizeDp.toFloat(),
+                    onValueChange = {
+                        sizeDp = it.roundToInt().coerceIn(
+                            FloatingButtonProfile.MIN_SIZE_DP,
+                            FloatingButtonProfile.MAX_SIZE_DP
+                        )
+                    },
+                    valueRange = FloatingButtonProfile.MIN_SIZE_DP.toFloat()..FloatingButtonProfile.MAX_SIZE_DP.toFloat(),
+                    modifier = Modifier.testTag("editor_size_slider")
+                )
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    listOf(36, 48, 56, 68, 84).forEach { preset ->
+                        FilterChip(
+                            selected = sizeDp == preset,
+                            onClick = { sizeDp = preset },
+                            label = { Text("${preset}", fontFamily = JetBrainsMonoFontFamily) },
+                            shape = RoundedCornerShape(3.dp),
+                            modifier = Modifier.testTag("editor_size_preset_$preset")
+                        )
                     }
                 }
 
@@ -170,8 +215,8 @@ fun ButtonEditorDialog(
                     label = { Text(stringResource(R.string.section_target_text)) },
                     placeholder = { Text(stringResource(R.string.hint_target_text)) },
                     minLines = 2,
-                    maxLines = 5,
-                    shape = RoundedCornerShape(12.dp),
+                    maxLines = 4,
+                    shape = RoundedCornerShape(3.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("editor_text_input")
@@ -191,12 +236,13 @@ fun ButtonEditorDialog(
                             selected = separator == sep,
                             onClick = { separator = sep },
                             label = { Text(stringResource(resId), maxLines = 1) },
+                            shape = RoundedCornerShape(3.dp),
                             modifier = Modifier.weight(1f)
                         )
                     }
                 }
 
-                // Speed Unit selector (Words/sec vs Chars/sec)
+                // Speed Unit selector
                 Text(
                     text = stringResource(R.string.section_speed_control),
                     style = MaterialTheme.typography.titleMedium
@@ -209,6 +255,7 @@ fun ButtonEditorDialog(
                         selected = speedUnit == SpeedUnit.WORDS_PER_SEC,
                         onClick = { speedUnit = SpeedUnit.WORDS_PER_SEC },
                         label = { Text(stringResource(R.string.speed_unit_words), maxLines = 1) },
+                        shape = RoundedCornerShape(3.dp),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("speed_unit_words")
@@ -217,13 +264,13 @@ fun ButtonEditorDialog(
                         selected = speedUnit == SpeedUnit.CHARS_PER_SEC,
                         onClick = { speedUnit = SpeedUnit.CHARS_PER_SEC },
                         label = { Text(stringResource(R.string.speed_unit_chars), maxLines = 1) },
+                        shape = RoundedCornerShape(3.dp),
                         modifier = Modifier
                             .weight(1f)
                             .testTag("speed_unit_chars")
                     )
                 }
 
-                // Direct Custom Speed Numeric Field + Presets
                 OutlinedTextField(
                     value = speedText,
                     onValueChange = { raw ->
@@ -244,7 +291,7 @@ fun ButtonEditorDialog(
                     },
                     singleLine = true,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(3.dp),
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("editor_custom_speed_input")
@@ -263,9 +310,8 @@ fun ButtonEditorDialog(
                                 speedValue = preset
                                 speedText = preset.toString()
                             },
-                            label = {
-                                Text("$preset", fontFamily = JetBrainsMonoFontFamily)
-                            },
+                            label = { Text("$preset", fontFamily = JetBrainsMonoFontFamily) },
+                            shape = RoundedCornerShape(3.dp),
                             modifier = Modifier.testTag("editor_speed_preset_$preset")
                         )
                     }
@@ -308,12 +354,12 @@ fun ButtonEditorDialog(
                         onClick = onDismiss,
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(12.dp)
+                            .height(50.dp),
+                        shape = RoundedCornerShape(3.dp)
                     ) {
                         Text(stringResource(R.string.btn_cancel))
                     }
-                    Button(
+                    BlockActionButton(
                         onClick = {
                             val finalSpeed = speedText.toIntOrNull()
                                 ?.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE)
@@ -324,6 +370,7 @@ fun ButtonEditorDialog(
                                     text = text,
                                     speedCps = finalSpeed,
                                     speedUnit = speedUnit,
+                                    sizeDp = sizeDp,
                                     separator = separator,
                                     colorHex = colorHex,
                                     appendMode = appendMode
@@ -332,11 +379,13 @@ fun ButtonEditorDialog(
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .height(48.dp)
-                            .testTag("editor_save_button"),
-                        shape = RoundedCornerShape(12.dp)
+                            .testTag("editor_save_button")
                     ) {
-                        Text(stringResource(R.string.btn_save))
+                        Text(
+                            text = stringResource(R.string.btn_save),
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold
+                        )
                     }
                 }
             }

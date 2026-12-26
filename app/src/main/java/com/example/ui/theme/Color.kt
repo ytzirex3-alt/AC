@@ -2,40 +2,44 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Obsidian Studio Dark Palette
-val ObsidianBg = Color(0xFF0B0F17)
-val ObsidianSurface = Color(0xFF121826)
-val ObsidianSurfaceElevated = Color(0xFF182032)
-val ObsidianSurfaceWell = Color(0xFF0E1420)
-val ObsidianBorder = Color(0xFF25324B)
-val ObsidianBorderBright = Color(0xFF334568)
+// Minecraft.net News / Launcher Dark Basalt Palette
+val BlockBg = Color(0xFF171615)
+val BlockSurface = Color(0xFF262423)
+val BlockSurfaceElevated = Color(0xFF312E2C)
+val BlockSurfaceWell = Color(0xFF121110)
+val BlockBorder = Color(0xFF3D3936)
+val BlockBorderBright = Color(0xFF56514C)
 
-// Electric Cyan Signature Accent
-val CyanPrimary = Color(0xFF22D3EE)
-val CyanPrimaryDark = Color(0xFF0891B2)
-val CyanContainer = Color(0xFF0C2B3B)
-val OnCyanContainer = Color(0xFFA5F3FC)
+// Signature Grass / Creeper Green (Primary Action)
+val GrassPrimary = Color(0xFF52A535)
+val GrassHighlight = Color(0xFF72C94E)
+val GrassShadow = Color(0xFF2A641C)
+val GrassContainer = Color(0xFF1D3518)
+val OnGrassContainer = Color(0xFFB9F29E)
 
-// Functional Status Accents
-val EmeraldActive = Color(0xFF10B981)
-val EmeraldContainer = Color(0xFF0A2E25)
-val AmberPaused = Color(0xFFF59E0B)
-val AmberContainer = Color(0xFF332409)
-val CoralStop = Color(0xFFF43F5E)
-val CoralContainer = Color(0xFF3B0E1A)
+// News Gold & Diamond Telemetry Accents
+val GoldAccent = Color(0xFFE6A71B)
+val GoldContainer = Color(0xFF382909)
+val OnGoldContainer = Color(0xFFFDE08E)
+
+val DiamondCyan = Color(0xFF32C5E9)
+val DiamondContainer = Color(0xFF10313A)
+val OnDiamondContainer = Color(0xFF9BEAFF)
+
+val RedstoneError = Color(0xFFD63939)
+val RedstoneContainer = Color(0xFF3E1515)
+val OnRedstoneContainer = Color(0xFFFFB5B5)
 
 // Text Colors (Dark)
-val SlateTextPrimary = Color(0xFFF1F5F9)
-val SlateTextSecondary = Color(0xFF94A3B8)
-val SlateTextMuted = Color(0xFF64748B)
+val BoneTextPrimary = Color(0xFFF5F3EE)
+val AshTextSecondary = Color(0xFFB8B3AA)
+val StoneTextMuted = Color(0xFF837D75)
 
-// Light Palette
-val LightBg = Color(0xFFF4F7FB)
-val LightSurface = Color(0xFFFFFFFF)
-val LightSurfaceElevated = Color(0xFFEAF0F7)
-val LightBorder = Color(0xFFD5DFEC)
-val LightCyanPrimary = Color(0xFF0284C7)
-val LightCyanContainer = Color(0xFFE0F2FE)
-val LightOnCyanContainer = Color(0xFF0C4A6E)
-val LightTextPrimary = Color(0xFF0F172A)
-val LightTextSecondary = Color(0xFF475569)
+// Light Daylight Variant
+val DayBg = Color(0xFFECEAE4)
+val DaySurface = Color(0xFFFFFFFF)
+val DaySurfaceElevated = Color(0xFFE2DFD7)
+val DayBorder = Color(0xFFC7C2B8)
+val DayGreenPrimary = Color(0xFF3C8527)
+val DayTextPrimary = Color(0xFF1D1B18)
+val DayTextSecondary = Color(0xFF565047)
