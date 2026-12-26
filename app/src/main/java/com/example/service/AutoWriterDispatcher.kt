@@ -36,7 +36,7 @@ object AutoWriterDispatcher {
     }
 
     fun startContinuousHold(profile: FloatingButtonProfile): DispatchResult {
-        // 1. Key Mapper-style background keyboard (preferred whenever selected & attached)
+        // 1. Key Mapper-style background keyboard (preferred whenever attached)
         if (AutoWriterInputMethodService.hasLiveInputConnection()) {
             val imeStarted = AutoWriterInputMethodService.triggerContinuousHold(profile)
             if (imeStarted) return DispatchResult.STARTED_IME
@@ -46,6 +46,12 @@ object AutoWriterDispatcher {
         if (AutoWriterAccessibilityService.isConnected.value) {
             val a11yStarted = AutoWriterAccessibilityService.triggerContinuousHold(profile)
             if (a11yStarted) return DispatchResult.STARTED_ACCESSIBILITY
+        }
+
+        // 3. Companion IME selected but waiting for an input channel to open while finger is held
+        if (AutoWriterInputMethodService.isConnected.value) {
+            val imeStarted = AutoWriterInputMethodService.triggerContinuousHold(profile)
+            if (imeStarted) return DispatchResult.STARTED_IME
         }
 
         return DispatchResult.NO_ENGINE_AVAILABLE

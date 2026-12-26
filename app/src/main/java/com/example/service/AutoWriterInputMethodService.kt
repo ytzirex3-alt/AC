@@ -176,12 +176,12 @@ class AutoWriterInputMethodService : InputMethodService() {
             return true
         }
 
-        val initialIc = currentInputConnection ?: return false
+        val initialIc = currentInputConnection
         currentButtonId = profile.id
         _activeButtonId.value = profile.id
         _isHoldMode.value = true
         _liveMeasuredCps.value = 0.0
-        updateBarStatus(active = true)
+        updateBarStatus(active = initialIc != null)
 
         val exactSpeed = profile.speedCps.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE)
         val sepToken = profile.separator.token
@@ -190,34 +190,27 @@ class AutoWriterInputMethodService : InputMethodService() {
 
         var firstUnit = true
         var charCursor = 0
-        val immediateChunk = when (speedUnit) {
-            SpeedUnit.WORDS_PER_SEC -> {
-                firstUnit = false
-                textUnit
-            }
-            SpeedUnit.CHARS_PER_SEC -> {
-                val firstLen = if (exactSpeed >= 60) {
-                    (exactSpeed / 60).coerceAtLeast(1).coerceAtMost(textUnit.length)
-                } else {
-                    1
-                }
-                charCursor = firstLen % textUnit.length
-                textUnit.substring(0, firstLen)
-            }
-        }
-
-        // Fire the very first chunk synchronously on ACTION_DOWN (zero latency).
         var totalInsertedChars = 0
-        val firstOk = injectViaConnection(initialIc, immediateChunk)
-        if (firstOk) {
-            totalInsertedChars += immediateChunk.length
-        } else {
-            // Try key-event injection fallback for apps that ignore commitText.
-            if (sendTextAsKeyEvents(initialIc, immediateChunk)) {
+
+        // Fire the very first burst synchronously if an InputConnection is already open (zero latency).
+        if (initialIc != null) {
+            val immediateChunk = when (speedUnit) {
+                SpeedUnit.WORDS_PER_SEC -> {
+                    firstUnit = false
+                    textUnit
+                }
+                SpeedUnit.CHARS_PER_SEC -> {
+                    val firstLen = if (exactSpeed >= 60) {
+                        (exactSpeed / 60).coerceAtLeast(1).coerceAtMost(textUnit.length)
+                    } else {
+                        1
+                    }
+                    charCursor = firstLen % textUnit.length
+                    textUnit.substring(0, firstLen)
+                }
+            }
+            if (injectViaConnection(initialIc, immediateChunk) || sendTextAsKeyEvents(initialIc, immediateChunk)) {
                 totalInsertedChars += immediateChunk.length
-            } else {
-                resetActiveState()
-                return false
             }
         }
 
@@ -240,7 +233,14 @@ class AutoWriterInputMethodService : InputMethodService() {
                     delay(frameTickMs)
                     if (!isActive) break
 
-                    val ic = currentInputConnection ?: break
+                    val ic = currentInputConnection
+                    if (ic == null) {
+                        // Keep armed while the finger stays down; fires immediately when an input channel opens.
+                        lastTickNanos = System.nanoTime()
+                        updateBarStatus(active = false)
+                        continue
+                    }
+                    updateBarStatus(active = true)
                     val nowNanos = System.nanoTime()
                     val deltaNanos = (nowNanos - lastTickNanos).coerceAtLeast(1_000_000L)
                     lastTickNanos = nowNanos
@@ -277,7 +277,10 @@ class AutoWriterInputMethodService : InputMethodService() {
                     if (batch.isEmpty()) continue
                     val chunk = batch.toString()
                     val ok = injectViaConnection(ic, chunk) || sendTextAsKeyEvents(ic, chunk)
-                    if (!ok) break
+                    if (!ok) {
+                        // Don't terminate the hold loop permanently; keep retrying if the app briefly rejects input.
+                        continue
+                    }
 
                     totalInsertedChars += chunk.length
                     val seconds = activeTypingNanos / 1_000_000_000.0
@@ -328,12 +331,9 @@ class AutoWriterInputMethodService : InputMethodService() {
 
     private fun injectViaConnection(ic: InputConnection, text: String): Boolean {
         return try {
-            ic.beginBatchEdit()
-            val ok = ic.commitText(text, 1)
-            ic.endBatchEdit()
-            ok
+            // Send commitText directly without beginBatchEdit(), which some WebView/game bridges mishandle.
+            ic.commitText(text, 1)
         } catch (_: Exception) {
-            runCatching { ic.endBatchEdit() }
             false
         }
     }

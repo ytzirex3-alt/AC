@@ -137,6 +137,8 @@ class AutoWriterAccessibilityService : AccessibilityService() {
 
         var usePasteFallback = false
         var totalInsertedChars = 0
+        var activeNode: AccessibilityNodeInfo? = targetNode
+        var copiedFallbackOnce = false
 
         if (targetNode != null) {
             buffer.append(immediateChunk)
@@ -150,12 +152,13 @@ class AutoWriterAccessibilityService : AccessibilityService() {
                     totalInsertedChars += immediateChunk.length
                 } else {
                     copySilent(clipboard, profile.buildRepeatedPayload())
+                    copiedFallbackOnce = true
                 }
             }
         } else {
-            // No accessible node on screen yet — prepare instant clipboard paste without stalling.
+            // Prepare clipboard silently, then keep the hold loop armed until a target appears or finger lifts.
             copySilent(clipboard, profile.buildRepeatedPayload())
-            return
+            copiedFallbackOnce = true
         }
 
         activeJob = serviceScope.launch {
@@ -220,7 +223,15 @@ class AutoWriterAccessibilityService : AccessibilityService() {
                     }
 
                     if (batch.isEmpty()) continue
-                    val liveNode = resolveTargetNode(allowFallbackUnfocused = true) ?: targetNode
+                    val liveNode = resolveTargetNode(allowFallbackUnfocused = true) ?: activeNode
+                    if (liveNode == null) {
+                        if (!copiedFallbackOnce) {
+                            copySilent(clipboard, profile.buildRepeatedPayload())
+                            copiedFallbackOnce = true
+                        }
+                        continue
+                    }
+                    activeNode = liveNode
 
                     val injected = if (usePasteFallback) {
                         applyPaste(clipboard, liveNode, batch.toString())
@@ -234,7 +245,7 @@ class AutoWriterAccessibilityService : AccessibilityService() {
                         }
                     }
 
-                    if (!injected) break
+                    if (!injected) continue
                     totalInsertedChars += batch.length
 
                     val seconds = activeTypingNanos / 1_000_000_000.0
