@@ -1,0 +1,424 @@
+package com.example
+
+import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.OpenWith
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.outlined.GridView
+import androidx.compose.material.icons.outlined.OpenWith
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Speed
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.data.ButtonPalette
+import com.example.data.FloatingButtonProfile
+import com.example.ui.MainViewModel
+import com.example.ui.components.ButtonEditorDialog
+import com.example.ui.screens.HomeScreen
+import com.example.ui.screens.LabScreen
+import com.example.ui.screens.PositionScreen
+import com.example.ui.screens.SettingsScreen
+import com.example.ui.theme.FloatingAutoWriterTheme
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: MainViewModel by viewModels()
+    private var pendingTab = mutableIntStateOf(TAB_HOME)
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        pendingTab.intValue = intent?.getIntExtra(EXTRA_OPEN_TAB, TAB_HOME) ?: TAB_HOME
+
+        setContent {
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            FloatingAutoWriterTheme(darkTheme = uiState.settings.darkMode) {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    FloatingAutoWriterRoot(
+                        viewModel = viewModel,
+                        initialTab = pendingTab.intValue,
+                        onOpenOverlaySettings = { openOverlayPermissionSettings() },
+                        onOpenAccessibilitySettings = { openAccessibilitySettings() },
+                        onOpenAppNotificationSettings = { openNotificationSettings() }
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        val requestedTab = intent.getIntExtra(EXTRA_OPEN_TAB, -1)
+        if (requestedTab in TAB_HOME..TAB_SETTINGS) {
+            pendingTab.intValue = requestedTab
+        }
+    }
+
+    private fun openOverlayPermissionSettings() {
+        val intent = Intent(
+            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+            Uri.parse("package:$packageName")
+        )
+        runCatching { startActivity(intent) }.onFailure {
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+    }
+
+    private fun openAccessibilitySettings() {
+        runCatching {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        }
+    }
+
+    private fun openNotificationSettings() {
+        val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+            }
+        } else {
+            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))
+        }
+        runCatching { startActivity(intent) }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_TAB = "extra_open_tab"
+        const val TAB_HOME = 0
+        const val TAB_LAB = 1
+        const val TAB_POSITION = 2
+        const val TAB_SETTINGS = 3
+    }
+}
+
+private data class NavDestination(
+    val index: Int,
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+    val testTag: String
+)
+
+@Composable
+private fun FloatingAutoWriterRoot(
+    viewModel: MainViewModel,
+    initialTab: Int,
+    onOpenOverlaySettings: () -> Unit,
+    onOpenAccessibilitySettings: () -> Unit,
+    onOpenAppNotificationSettings: () -> Unit
+) {
+    val lifecycleOwner = LocalLifecycleOwner.current
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val snackbarHostState = remember { SnackbarHostState() }
+    var selectedTab by rememberSaveable { mutableIntStateOf(initialTab) }
+    var editingProfile by remember { mutableStateOf<Pair<FloatingButtonProfile, Boolean>?>(null) }
+
+    LaunchedEffect(initialTab) {
+        if (initialTab in MainActivity.TAB_HOME..MainActivity.TAB_SETTINGS) {
+            selectedTab = initialTab
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshPermissions()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    LaunchedEffect(viewModel) {
+        viewModel.events.collect { msg ->
+            snackbarHostState.showSnackbar(msg)
+        }
+    }
+
+    val notificationLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) {
+        viewModel.refreshPermissions()
+    }
+
+    BackHandler(enabled = selectedTab != MainActivity.TAB_HOME) {
+        selectedTab = MainActivity.TAB_HOME
+    }
+
+    val destinations = remember {
+        listOf(
+            NavDestination(
+                index = MainActivity.TAB_HOME,
+                labelRes = R.string.nav_home,
+                selectedIcon = Icons.Filled.GridView,
+                unselectedIcon = Icons.Outlined.GridView,
+                testTag = "nav_home"
+            ),
+            NavDestination(
+                index = MainActivity.TAB_LAB,
+                labelRes = R.string.nav_lab,
+                selectedIcon = Icons.Filled.Speed,
+                unselectedIcon = Icons.Outlined.Speed,
+                testTag = "nav_lab"
+            ),
+            NavDestination(
+                index = MainActivity.TAB_POSITION,
+                labelRes = R.string.nav_position,
+                selectedIcon = Icons.Filled.OpenWith,
+                unselectedIcon = Icons.Outlined.OpenWith,
+                testTag = "nav_position"
+            ),
+            NavDestination(
+                index = MainActivity.TAB_SETTINGS,
+                labelRes = R.string.nav_settings,
+                selectedIcon = Icons.Filled.Settings,
+                unselectedIcon = Icons.Outlined.Settings,
+                testTag = "nav_settings"
+            )
+        )
+    }
+
+    editingProfile?.let { (profile, isNew) ->
+        ButtonEditorDialog(
+            initialProfile = profile,
+            isNew = isNew,
+            onDismiss = { editingProfile = null },
+            onSave = { updated ->
+                viewModel.upsertButton(updated)
+                editingProfile = null
+            }
+        )
+    }
+
+    if (uiState.showOverlayRationaleDialog) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissOverlayRationale() },
+            title = { Text(stringResource(R.string.perm_overlay_title)) },
+            text = { Text(stringResource(R.string.perm_overlay_desc)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.dismissOverlayRationale()
+                        onOpenOverlaySettings()
+                    },
+                    modifier = Modifier.testTag("confirm_overlay_rationale_button")
+                ) {
+                    Text(stringResource(R.string.btn_grant_permission))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissOverlayRationale() }) {
+                    Text(stringResource(R.string.overlay_pill_close))
+                }
+            }
+        )
+    }
+
+    if (uiState.showA11yRationaleDialog) {
+        AlertDialog(
+            onDismissRequest = { viewModel.dismissA11yRationale() },
+            title = { Text(stringResource(R.string.perm_a11y_title)) },
+            text = { Text(stringResource(R.string.perm_a11y_desc)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        viewModel.dismissA11yRationale()
+                        onOpenAccessibilitySettings()
+                    },
+                    modifier = Modifier.testTag("confirm_a11y_rationale_button")
+                ) {
+                    Text(stringResource(R.string.btn_open_settings))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { viewModel.dismissA11yRationale() }) {
+                    Text(stringResource(R.string.overlay_pill_close))
+                }
+            }
+        )
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 840.dp
+
+        Scaffold(
+            contentWindowInsets = WindowInsets.safeDrawing,
+            containerColor = MaterialTheme.colorScheme.background,
+            snackbarHost = { SnackbarHost(snackbarHostState) },
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar(
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        tonalElevation = 2.dp
+                    ) {
+                        destinations.forEach { dest ->
+                            val selected = selectedTab == dest.index
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { selectedTab = dest.index },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = stringResource(dest.labelRes)
+                                    )
+                                },
+                                label = { Text(stringResource(dest.labelRes), maxLines = 1) },
+                                modifier = Modifier.testTag(dest.testTag)
+                            )
+                        }
+                    }
+                }
+            }
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+            ) {
+                if (useRail) {
+                    NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
+                        destinations.forEach { dest ->
+                            val selected = selectedTab == dest.index
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { selectedTab = dest.index },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                        contentDescription = stringResource(dest.labelRes)
+                                    )
+                                },
+                                label = { Text(stringResource(dest.labelRes), maxLines = 1) },
+                                modifier = Modifier.testTag(dest.testTag)
+                            )
+                        }
+                    }
+                }
+
+                Box(modifier = Modifier.weight(1f)) {
+                    when (selectedTab) {
+                        MainActivity.TAB_HOME -> HomeScreen(
+                            uiState = uiState,
+                            onEnableFloating = { viewModel.requestEnableFloatingButtons() },
+                            onShowFloating = { viewModel.showFloatingButtons() },
+                            onHideFloating = { viewModel.hideFloatingButtons() },
+                            onStopFloating = { viewModel.stopFloatingService() },
+                            onRequestAccessibility = { viewModel.requestAccessibilityExplanation() },
+                            onOpenPositionPicker = { btnId ->
+                                if (btnId != null) viewModel.selectButton(btnId)
+                                selectedTab = MainActivity.TAB_POSITION
+                            },
+                            onOpenLabForButton = { btnId ->
+                                viewModel.selectButton(btnId)
+                                selectedTab = MainActivity.TAB_LAB
+                            },
+                            onAddButton = {
+                                val nextIndex = uiState.settings.buttons.size
+                                val newProfile = FloatingButtonProfile(
+                                    label = "${nextIndex + 1}",
+                                    text = "",
+                                    repeatCount = 1,
+                                    speedCps = 600,
+                                    colorHex = ButtonPalette.all[nextIndex % ButtonPalette.all.size],
+                                    position = FloatingButtonProfile.suggestedPositionForIndex(nextIndex)
+                                )
+                                editingProfile = newProfile to true
+                            },
+                            onEditButton = { profile -> editingProfile = profile to false },
+                            onDeleteButton = { id -> viewModel.deleteButton(id) },
+                            onToggleButtonEnabled = { id, enabled -> viewModel.toggleButtonEnabled(id, enabled) },
+                            onToggleTheme = { viewModel.toggleDarkMode() }
+                        )
+
+                        MainActivity.TAB_LAB -> LabScreen(
+                            uiState = uiState,
+                            onSelectButton = { viewModel.selectButton(it) },
+                            onStart = { viewModel.startAutoWritingForSelected() },
+                            onPause = { viewModel.pauseAutoWriting() },
+                            onResume = { viewModel.resumeAutoWriting() },
+                            onStopImmediately = { viewModel.stopAutoWritingImmediately() },
+                            onClearOutput = { viewModel.clearLabOutput() }
+                        )
+
+                        MainActivity.TAB_POSITION -> PositionScreen(
+                            uiState = uiState,
+                            onSelectButton = { viewModel.selectButton(it) },
+                            onPositionChanged = { id, pos -> viewModel.updateButtonPosition(id, pos) },
+                            onResetPosition = { viewModel.resetSelectedButtonPosition() }
+                        )
+
+                        MainActivity.TAB_SETTINGS -> SettingsScreen(
+                            uiState = uiState,
+                            onRequestOverlayPermission = { onOpenOverlaySettings() },
+                            onRequestAccessibilityPermission = { viewModel.requestAccessibilityExplanation() },
+                            onRequestNotificationPermission = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !uiState.permissions.notificationsGranted) {
+                                    notificationLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    onOpenAppNotificationSettings()
+                                }
+                            },
+                            onToggleRestoreOnBoot = { viewModel.updateRestoreOnBoot(it) },
+                            onToggleDarkMode = { viewModel.toggleDarkMode() },
+                            onResetStats = { viewModel.resetStats() },
+                            onResetAllDefaults = { viewModel.resetAllDefaults() }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

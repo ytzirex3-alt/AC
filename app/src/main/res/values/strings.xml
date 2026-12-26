@@ -1,0 +1,150 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Floating Auto Writer</string>
+    <string name="app_subtitle">أزرار عائمة للكتابة المباشرة الفورية مثل Key Mapper</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">الأزرار</string>
+    <string name="nav_lab">المختبر</string>
+    <string name="nav_position">المواقع</string>
+    <string name="nav_settings">الإعدادات</string>
+
+    <!-- Accessibility Service -->
+    <string name="a11y_service_description">يُستخدم لإدخال النصوص التي تحددها أنت مباشرة وبسرعة عالية داخل حقول الكتابة النشطة عند الضغط على أحد الأزرار العائمة، دون فتح لوحة المفاتيح. لا يجمع التطبيق أو يرسل أي بيانات.</string>
+    <string name="perm_a11y_title">خدمة الكتابة المباشرة (Accessibility)</string>
+    <string name="perm_a11y_desc">ضرورية للكتابة الفعلية المباشرة داخل حقول النصوص في التطبيقات الأخرى بمجرد لمس الزر العائم دون فتح لوحة المفاتيح.</string>
+    <string name="a11y_connected">متصلة وجاهزة</string>
+    <string name="a11y_disconnected">غير مفعّلة</string>
+    <string name="a11y_required_toast">فعّل خدمة الكتابة المباشرة (Accessibility) أولاً من الإعدادات</string>
+    <string name="a11y_no_target_toast">اضغط داخل حقل كتابة أولاً ثم اضغط الزر العائم</string>
+    <string name="a11y_blocked_toast">هذا الحقل لا يسمح بالإدخال المباشر</string>
+    <string name="a11y_tap_hint">لمسة سريعة للكتابة المحددة • اضغط مطولاً للكتابة السريعة المستمرة حتى ترفع إصبعك</string>
+
+    <!-- Service & Status -->
+    <string name="service_status_active">الأزرار نشطة</string>
+    <string name="service_status_hidden">الخدمة تعمل (مخفية)</string>
+    <string name="service_status_stopped">الأزرار متوقفة</string>
+    <string name="service_status_needs_permission">يلزم إذن الظهور</string>
+    <string name="btn_enable_floating">تشغيل الأزرار العائمة</string>
+    <string name="btn_hide_floating">إخفاء الكل</string>
+    <string name="btn_show_floating">إظهار الكل</string>
+    <string name="btn_stop_floating">إيقاف نهائي</string>
+    <string name="btn_choose_position">ترتيب المواقع</string>
+
+    <!-- Multi-Button Profiles -->
+    <string name="section_buttons_list">أزرارك العائمة</string>
+    <string name="btn_add_button">زر جديد</string>
+    <string name="dialog_add_button">إنشاء زر عائم جديد</string>
+    <string name="dialog_edit_button">تعديل الزر العائم</string>
+    <string name="label_button_name">نص قصير على الزر (1–3 أحرف)</string>
+    <string name="hint_button_name">مثال: 1 أو HI</string>
+    <string name="label_button_color">لون الزر</string>
+    <string name="label_append_mode">إضافة بعد النص الموجود</string>
+    <string name="label_append_desc">عند إيقافه يتم استبدال محتوى الحقل</string>
+    <string name="label_press_enter">إرسال / Enter بعد الانتهاء</string>
+    <string name="btn_save">حفظ</string>
+    <string name="btn_cancel">إلغاء</string>
+    <string name="btn_delete">حذف</string>
+    <string name="empty_buttons_title">لا توجد أزرار بعد</string>
+    <string name="empty_buttons_desc">اضغط «زر جديد» لإضافة زر عائم بوظيفته ونصه وسرعته الخاصة.</string>
+    <string name="cd_edit_button">تعديل الزر</string>
+    <string name="cd_delete_button">حذف الزر</string>
+    <string name="cd_place_button">تحديد موقع الزر</string>
+    <string name="cd_test_button">تجربة في المختبر</string>
+    <string name="cd_toggle_button">تفعيل أو إخفاء هذا الزر</string>
+    <string name="selected_button_label">الزر المحدد:</string>
+    <string name="default_button_label">1</string>
+    <string name="default_button_text">مرحباً!</string>
+    <string name="active_typing_badge">يكتب الآن…</string>
+
+    <!-- Text & Writer Controls -->
+    <string name="section_target_text">النص الذي سيُكتب</string>
+    <string name="hint_target_text">اكتب النص الذي سيكتبه هذا الزر فور لمسه...</string>
+    <string name="section_repeat_count">عدد مرات التكرار</string>
+    <string name="repeat_once">مرة</string>
+    <string name="repeat_twice">مرتان</string>
+    <string name="repeat_thrice">3 مرات</string>
+    <string name="repeat_custom">مخصص</string>
+    <string name="section_speed_control">سرعة الكتابة (حرف/ثانية)</string>
+    <string name="label_interval_delay">الفاصل الزمني بين التكرارات</string>
+    <string name="label_separator">الفاصل بين النصوص</string>
+    <string name="separator_newline">سطر جديد</string>
+    <string name="separator_space">مسافة</string>
+    <string name="separator_none">بدون فاصل</string>
+
+    <!-- Stats -->
+    <string name="stats_total_chars">إجمالي الأحرف المكتوبة</string>
+    <string name="stats_peak_speed">أعلى سرعة فعلية</string>
+
+    <!-- Lab Screen -->
+    <string name="lab_title">مختبر السرعة والكتابة المباشرة</string>
+    <string name="lab_subtitle">اختر أي زر عائم لاختبار سرعته الفعلية دون فتح لوحة المفاتيح، وقياس الأداء حتى 1000 حرف/ثانية.</string>
+    <string name="btn_start_writing">بدء الكتابة</string>
+    <string name="btn_pause_writing">إيقاف مؤقت</string>
+    <string name="btn_resume_writing">استئناف</string>
+    <string name="btn_stop_now">إيقاف فوري</string>
+    <string name="btn_clear_output">مسح</string>
+    <string name="label_target_speed">الهدف</string>
+    <string name="label_actual_speed">الفعلي</string>
+    <string name="status_idle">جاهز للبدء</string>
+    <string name="status_running">جارٍ الكتابة الآن…</string>
+    <string name="status_paused">متوقف مؤقتاً</string>
+    <string name="status_waiting_interval">انتظار الفاصل الزمني…</string>
+    <string name="status_completed">اكتملت العملية بنجاح</string>
+    <string name="status_stopped_user">تم الإيقاف الفوري</string>
+    <string name="speed_throttled_note">تم ضبط الإخراج تلقائياً على أعلى سرعة مستقرة لهذا الجهاز لتجنب تجميد التطبيق المستهدف.</string>
+    <string name="empty_text_warning">أضف نصاً لهذا الزر أولاً قبل التشغيل</string>
+
+    <!-- Position Screen -->
+    <string name="position_title">ترتيب مواقع الأزرار العائمة</string>
+    <string name="position_subtitle">اختر الزر المراد تحريكه ثم اسحبه على المعاينة أو اختر موضعاً جاهزاً. تبقى المواقع ثابتة ومقفلة خارج التطبيق.</string>
+    <string name="position_locked_note">جميع المواقع مقفلة خارج التطبيق لتجنب السحب الخاطئ</string>
+    <string name="label_pos_x">الموضع الأفقي (X)</string>
+    <string name="label_pos_y">الموضع العمودي (Y)</string>
+    <string name="preset_top_right">أعلى يمين</string>
+    <string name="preset_top_left">أعلى يسار</string>
+    <string name="preset_mid_right">وسط يمين</string>
+    <string name="preset_mid_left">وسط يسار</string>
+    <string name="preset_bottom_right">أسفل يمين</string>
+    <string name="preset_bottom_left">أسفل يسار</string>
+    <string name="btn_reset_position">إعادة ضبط موقع الزر</string>
+
+    <!-- Permissions & Settings -->
+    <string name="settings_title">الصلاحيات والإعدادات</string>
+    <string name="perm_overlay_title">الظهور فوق التطبيقات الأخرى</string>
+    <string name="perm_overlay_desc">ضروري لإبقاء الأزرار العائمة ظاهرة فوق الشاشة عند الخروج من التطبيق أو التنقل بين التطبيقات.</string>
+    <string name="perm_notif_title">إشعارات الخدمة الدائمة</string>
+    <string name="perm_notif_desc">تُستخدم لإبقاء خدمة الأزرار العائمة مستمرة في الخلفية مع أزرار إخفاء وإيقاف سريعة.</string>
+    <string name="perm_boot_title">استعادة الأزرار بعد إعادة التشغيل</string>
+    <string name="perm_boot_desc">يحاول إعادة تشغيل الأزرار في مواقعها المحفوظة بعد تشغيل الهاتف وفق قيود Android الحديثة.</string>
+    <string name="perm_accessibility_notice_title">ملاحظة حول الحقول المحمية</string>
+    <string name="perm_accessibility_notice_desc">بعض حقول كلمات المرور أو الألعاب ذات الواجهات المخصصة تمنع الإدخال المباشر عبر Accessibility لأسباب أمنية. عند حدوث ذلك سيخبرك التطبيق مباشرة ولن يُعلّق.</string>
+    <string name="perm_granted">ممنوح</string>
+    <string name="perm_missing">غير ممنوح</string>
+    <string name="btn_grant_permission">منح الصلاحية</string>
+    <string name="btn_open_settings">فتح الإعدادات</string>
+    <string name="section_appearance">المظهر</string>
+    <string name="theme_dark">الوضع الداكن</string>
+    <string name="theme_light">الوضع الفاتح</string>
+    <string name="section_maintenance">الصيانة</string>
+    <string name="btn_reset_stats">تصفير الإحصائيات</string>
+    <string name="btn_clear_all_data">استعادة الإعدادات الافتراضية</string>
+
+    <!-- Foreground Notification -->
+    <string name="notif_channel_name">خدمة الأزرار العائمة</string>
+    <string name="notif_channel_desc">تحكم مستمر في الأزرار العائمة للكتابة المباشرة</string>
+    <string name="notif_boot_channel_name">استعادة الخدمة بعد التشغيل</string>
+    <string name="notif_boot_title">اضغط لاستعادة الأزرار العائمة</string>
+    <string name="notif_boot_body">فرض النظام قيود التشغيل الخلفي بعد إعادة التشغيل. اضغط لإظهار أزرارك في مواقعها المحفوظة.</string>
+    <string name="notif_running_title">Floating Auto Writer نشط</string>
+    <string name="notif_running_visible">%1$d زر عائم نشط • اضغط أي زر داخل حقل نص للكتابة الفورية</string>
+    <string name="notif_running_hidden">الخدمة تعمل والأزرار مخفية مؤقتاً</string>
+    <string name="notif_action_show">إظهار</string>
+    <string name="notif_action_hide">إخفاء</string>
+    <string name="notif_action_stop">إيقاف</string>
+    <string name="overlay_pill_close">إغلاق</string>
+    <string name="cd_floating_button">زر Floating Auto Writer العائم</string>
+    <string name="cd_theme_toggle">تبديل الوضع الداكن أو الفاتح</string>
+    <string name="cd_clear_output">مسح مربع الإخراج</string>
+    <string name="cd_position_preview">منطقة معاينة وترتيب مواقع الأزرار العائمة</string>
+</resources>

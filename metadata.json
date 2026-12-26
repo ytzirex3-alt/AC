@@ -1,0 +1,6 @@
+{
+  "name": "Floating Auto Writer",
+  "description": "Floating quick-writer button with high-speed automated writing, custom repeat counts, live CPS measurement, and locked screen placement.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,251 @@
+package com.example.ui
+
+import android.Manifest
+import android.app.Application
+import android.content.ComponentName
+import android.content.Context
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.Settings
+import android.text.TextUtils
+import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.example.FloatingAutoWriterApp
+import com.example.R
+import com.example.data.AutoWriteSnapshot
+import com.example.data.FloatingButtonProfile
+import com.example.data.FloatingPosition
+import com.example.data.ServiceStatus
+import com.example.data.WriterSettings
+import com.example.service.AutoWriterAccessibilityService
+import com.example.service.FloatingOverlayService
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+data class PermissionsSnapshot(
+    val overlayGranted: Boolean = false,
+    val accessibilityEnabled: Boolean = false,
+    val notificationsGranted: Boolean = true
+)
+
+data class MainUiState(
+    val settings: WriterSettings = WriterSettings(),
+    val writerSnapshot: AutoWriteSnapshot = AutoWriteSnapshot(),
+    val permissions: PermissionsSnapshot = PermissionsSnapshot(),
+    val serviceStatus: ServiceStatus = ServiceStatus.STOPPED,
+    val activeTypingButtonId: String? = null,
+    val showOverlayRationaleDialog: Boolean = false,
+    val showA11yRationaleDialog: Boolean = false
+)
+
+class MainViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val app = application as FloatingAutoWriterApp
+    private val repository = app.container.settingsRepository
+    private val engine = app.container.autoWriterEngine
+
+    private val _permissions = MutableStateFlow(readPermissions(application))
+    private val _showOverlayRationale = MutableStateFlow(false)
+    private val _showA11yRationale = MutableStateFlow(false)
+
+    private val _events = MutableSharedFlow<String>(extraBufferCapacity = 4)
+    val events: SharedFlow<String> = _events.asSharedFlow()
+
+    val uiState: StateFlow<MainUiState> = combine(
+        combine(
+            repository.settingsFlow,
+            engine.snapshot,
+            _permissions
+        ) { settings, snapshot, perms -> Triple(settings, snapshot, perms) },
+        combine(
+            FloatingOverlayService.isServiceRunning,
+            AutoWriterAccessibilityService.isConnected,
+            AutoWriterAccessibilityService.activeButtonId
+        ) { running, a11yConnected, typingId -> Triple(running, a11yConnected, typingId) },
+        combine(_showOverlayRationale, _showA11yRationale) { o, a -> o to a }
+    ) { (settings, snapshot, perms), (running, a11yConnected, typingId), (oRat, aRat) ->
+        val status = when {
+            running && settings.overlayVisible -> ServiceStatus.ACTIVE_VISIBLE
+            running && !settings.overlayVisible -> ServiceStatus.ACTIVE_HIDDEN
+            else -> ServiceStatus.STOPPED
+        }
+        MainUiState(
+            settings = settings,
+            writerSnapshot = snapshot,
+            permissions = perms.copy(
+                accessibilityEnabled = perms.accessibilityEnabled || a11yConnected
+            ),
+            serviceStatus = status,
+            activeTypingButtonId = typingId,
+            showOverlayRationaleDialog = oRat,
+            showA11yRationaleDialog = aRat
+        )
+    }.stateIn(
+        scope = viewModelScope,
+        started = SharingStarted.WhileSubscribed(5_000L),
+        initialValue = MainUiState(permissions = readPermissions(application))
+    )
+
+    fun refreshPermissions() {
+        _permissions.value = readPermissions(app)
+    }
+
+    fun selectButton(buttonId: String) {
+        viewModelScope.launch { repository.selectButton(buttonId) }
+    }
+
+    fun upsertButton(profile: FloatingButtonProfile) {
+        viewModelScope.launch { repository.upsertButton(profile) }
+    }
+
+    fun deleteButton(buttonId: String) {
+        viewModelScope.launch { repository.deleteButton(buttonId) }
+    }
+
+    fun toggleButtonEnabled(buttonId: String, enabled: Boolean) {
+        viewModelScope.launch { repository.toggleButtonEnabled(buttonId, enabled) }
+    }
+
+    fun updateButtonPosition(buttonId: String, position: FloatingPosition) {
+        viewModelScope.launch { repository.updateButtonPosition(buttonId, position) }
+    }
+
+    fun resetSelectedButtonPosition() {
+        val current = uiState.value.settings
+        val idx = current.buttons.indexOfFirst { it.id == current.selectedButtonId }.coerceAtLeast(0)
+        val suggested = FloatingButtonProfile.suggestedPositionForIndex(idx)
+        viewModelScope.launch { repository.updateButtonPosition(current.selectedButton().id, suggested) }
+    }
+
+    fun updateRestoreOnBoot(enabled: Boolean) {
+        viewModelScope.launch { repository.updateRestoreOnBoot(enabled) }
+    }
+
+    fun toggleDarkMode() {
+        viewModelScope.launch {
+            repository.updateDarkMode(!uiState.value.settings.darkMode)
+        }
+    }
+
+    fun requestEnableFloatingButtons() {
+        refreshPermissions()
+        if (!_permissions.value.overlayGranted) {
+            _showOverlayRationale.value = true
+            return
+        }
+        FloatingOverlayService.sendAction(app, FloatingOverlayService.ACTION_START)
+        if (!uiState.value.permissions.accessibilityEnabled) {
+            _showA11yRationale.value = true
+        }
+    }
+
+    fun requestAccessibilityExplanation() {
+        _showA11yRationale.value = true
+    }
+
+    fun dismissOverlayRationale() {
+        _showOverlayRationale.value = false
+    }
+
+    fun dismissA11yRationale() {
+        _showA11yRationale.value = false
+    }
+
+    fun showFloatingButtons() {
+        refreshPermissions()
+        if (!_permissions.value.overlayGranted) {
+            _showOverlayRationale.value = true
+            return
+        }
+        FloatingOverlayService.sendAction(app, FloatingOverlayService.ACTION_SHOW)
+    }
+
+    fun hideFloatingButtons() {
+        FloatingOverlayService.sendAction(app, FloatingOverlayService.ACTION_HIDE)
+    }
+
+    fun stopFloatingService() {
+        AutoWriterAccessibilityService.stopAll()
+        FloatingOverlayService.sendAction(app, FloatingOverlayService.ACTION_STOP)
+        viewModelScope.launch { repository.updateOverlayState(enabled = false, visible = true) }
+    }
+
+    fun startAutoWritingForSelected() {
+        val button = uiState.value.settings.selectedButton()
+        if (button.text.isEmpty()) {
+            _events.tryEmit(app.getString(R.string.empty_text_warning))
+            return
+        }
+        engine.start(
+            text = button.text,
+            repeatCount = button.repeatCount,
+            speedCps = button.speedCps,
+            intervalDelayMs = button.intervalDelayMs,
+            separator = button.separator
+        )
+    }
+
+    fun pauseAutoWriting() = engine.pause()
+
+    fun resumeAutoWriting() = engine.resume()
+
+    fun stopAutoWritingImmediately() {
+        engine.stopImmediately(recordPartial = true)
+        AutoWriterAccessibilityService.stopAll()
+    }
+
+    fun clearLabOutput() = engine.clearOutput()
+
+    fun resetStats() {
+        viewModelScope.launch { repository.resetStats() }
+    }
+
+    fun resetAllDefaults() {
+        stopFloatingService()
+        engine.clearOutput()
+        viewModelScope.launch { repository.resetAllDefaults() }
+    }
+
+    private fun readPermissions(context: Context): PermissionsSnapshot {
+        val overlay = Settings.canDrawOverlays(context)
+        val a11y = isAccessibilityServiceEnabled(context, AutoWriterAccessibilityService::class.java)
+        val notifications = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS
+            ) == PackageManager.PERMISSION_GRANTED
+        } else {
+            NotificationManagerCompat.from(context).areNotificationsEnabled()
+        }
+        return PermissionsSnapshot(
+            overlayGranted = overlay,
+            accessibilityEnabled = a11y,
+            notificationsGranted = notifications
+        )
+    }
+
+    private fun isAccessibilityServiceEnabled(context: Context, serviceClass: Class<*>): Boolean {
+        val expected = ComponentName(context, serviceClass).flattenToString()
+        val enabledServices = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ) ?: return false
+        val splitter = TextUtils.SimpleStringSplitter(':')
+        splitter.setString(enabledServices)
+        while (splitter.hasNext()) {
+            if (splitter.next().equals(expected, ignoreCase = true)) {
+                return true
+            }
+        }
+        return false
+    }
+}

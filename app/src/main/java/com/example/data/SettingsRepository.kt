@@ -1,0 +1,214 @@
+package com.example.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.doublePreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import org.json.JSONArray
+import org.json.JSONObject
+
+private val Context.writerDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "floating_auto_writer_prefs"
+)
+
+class SettingsRepository(private val context: Context) {
+
+    private object Keys {
+        val BUTTONS_JSON = stringPreferencesKey("buttons_json")
+        val SELECTED_BUTTON_ID = stringPreferencesKey("selected_button_id")
+        val RESTORE_ON_BOOT = booleanPreferencesKey("restore_on_boot")
+        val DARK_MODE = booleanPreferencesKey("dark_mode")
+        val OVERLAY_ENABLED = booleanPreferencesKey("overlay_enabled")
+        val OVERLAY_VISIBLE = booleanPreferencesKey("overlay_visible")
+        val TOTAL_CHARS = longPreferencesKey("total_chars")
+        val TOTAL_SESSIONS = intPreferencesKey("total_sessions")
+        val PEAK_CPS = doublePreferencesKey("peak_cps")
+    }
+
+    val settingsFlow: Flow<WriterSettings> = context.writerDataStore.data.map { prefs ->
+        val rawJson = prefs[Keys.BUTTONS_JSON]
+        val buttons = decodeButtons(rawJson).ifEmpty {
+            listOf(FloatingButtonProfile.defaultProfile())
+        }
+        val storedSelected = prefs[Keys.SELECTED_BUTTON_ID].orEmpty()
+        val selectedId = if (buttons.any { it.id == storedSelected }) {
+            storedSelected
+        } else {
+            buttons.first().id
+        }
+
+        WriterSettings(
+            buttons = buttons,
+            selectedButtonId = selectedId,
+            restoreOnBoot = prefs[Keys.RESTORE_ON_BOOT] ?: true,
+            darkMode = prefs[Keys.DARK_MODE] ?: true,
+            overlayServiceEnabled = prefs[Keys.OVERLAY_ENABLED] ?: false,
+            overlayVisible = prefs[Keys.OVERLAY_VISIBLE] ?: true,
+            totalCharsWritten = prefs[Keys.TOTAL_CHARS] ?: 0L,
+            totalSessions = prefs[Keys.TOTAL_SESSIONS] ?: 0,
+            peakMeasuredCps = prefs[Keys.PEAK_CPS] ?: 0.0
+        )
+    }
+
+    suspend fun getSnapshot(): WriterSettings = settingsFlow.first()
+
+    suspend fun selectButton(buttonId: String) {
+        context.writerDataStore.edit { it[Keys.SELECTED_BUTTON_ID] = buttonId }
+    }
+
+    suspend fun upsertButton(profile: FloatingButtonProfile) {
+        context.writerDataStore.edit { prefs ->
+            val current = decodeButtons(prefs[Keys.BUTTONS_JSON]).toMutableList()
+            val idx = current.indexOfFirst { it.id == profile.id }
+            val normalized = profile.copy(
+                label = profile.displayBadge(),
+                repeatCount = profile.repeatCount.coerceIn(1, 1000),
+                speedCps = profile.speedCps.coerceIn(1, 1000),
+                intervalDelayMs = profile.intervalDelayMs.coerceIn(0L, 10000L),
+                position = profile.position.clamped()
+            )
+            if (idx >= 0) {
+                current[idx] = normalized
+            } else {
+                current.add(normalized)
+            }
+            prefs[Keys.BUTTONS_JSON] = encodeButtons(current)
+            prefs[Keys.SELECTED_BUTTON_ID] = normalized.id
+        }
+    }
+
+    suspend fun deleteButton(buttonId: String) {
+        context.writerDataStore.edit { prefs ->
+            val current = decodeButtons(prefs[Keys.BUTTONS_JSON])
+                .filterNot { it.id == buttonId }
+            val updated = current.ifEmpty { listOf(FloatingButtonProfile.defaultProfile()) }
+            prefs[Keys.BUTTONS_JSON] = encodeButtons(updated)
+            if (prefs[Keys.SELECTED_BUTTON_ID] == buttonId) {
+                prefs[Keys.SELECTED_BUTTON_ID] = updated.first().id
+            }
+        }
+    }
+
+    suspend fun toggleButtonEnabled(buttonId: String, enabled: Boolean) {
+        context.writerDataStore.edit { prefs ->
+            val current = decodeButtons(prefs[Keys.BUTTONS_JSON]).map {
+                if (it.id == buttonId) it.copy(enabled = enabled) else it
+            }
+            prefs[Keys.BUTTONS_JSON] = encodeButtons(current)
+        }
+    }
+
+    suspend fun updateButtonPosition(buttonId: String, position: FloatingPosition) {
+        val clamped = position.clamped()
+        context.writerDataStore.edit { prefs ->
+            val current = decodeButtons(prefs[Keys.BUTTONS_JSON]).map {
+                if (it.id == buttonId) it.copy(position = clamped) else it
+            }
+            prefs[Keys.BUTTONS_JSON] = encodeButtons(current)
+        }
+    }
+
+    suspend fun updateRestoreOnBoot(enabled: Boolean) {
+        context.writerDataStore.edit { it[Keys.RESTORE_ON_BOOT] = enabled }
+    }
+
+    suspend fun updateDarkMode(enabled: Boolean) {
+        context.writerDataStore.edit { it[Keys.DARK_MODE] = enabled }
+    }
+
+    suspend fun updateOverlayState(enabled: Boolean, visible: Boolean) {
+        context.writerDataStore.edit {
+            it[Keys.OVERLAY_ENABLED] = enabled
+            it[Keys.OVERLAY_VISIBLE] = visible
+        }
+    }
+
+    suspend fun recordWriteSession(charsWritten: Long, peakCps: Double) {
+        if (charsWritten <= 0L) return
+        context.writerDataStore.edit { prefs ->
+            prefs[Keys.TOTAL_CHARS] = (prefs[Keys.TOTAL_CHARS] ?: 0L) + charsWritten
+            prefs[Keys.TOTAL_SESSIONS] = (prefs[Keys.TOTAL_SESSIONS] ?: 0) + 1
+            val currentPeak = prefs[Keys.PEAK_CPS] ?: 0.0
+            if (peakCps > currentPeak) {
+                prefs[Keys.PEAK_CPS] = peakCps
+            }
+        }
+    }
+
+    suspend fun resetStats() {
+        context.writerDataStore.edit {
+            it[Keys.TOTAL_CHARS] = 0L
+            it[Keys.TOTAL_SESSIONS] = 0
+            it[Keys.PEAK_CPS] = 0.0
+        }
+    }
+
+    suspend fun resetAllDefaults() {
+        context.writerDataStore.edit { it.clear() }
+    }
+
+    internal fun encodeButtons(buttons: List<FloatingButtonProfile>): String {
+        val arr = JSONArray()
+        buttons.forEach { b ->
+            val obj = JSONObject()
+                .put("id", b.id)
+                .put("label", b.label)
+                .put("text", b.text)
+                .put("repeatCount", b.repeatCount)
+                .put("speedCps", b.speedCps)
+                .put("intervalDelayMs", b.intervalDelayMs)
+                .put("separator", b.separator.name)
+                .put("posX", b.position.xFraction.toDouble())
+                .put("posY", b.position.yFraction.toDouble())
+                .put("colorHex", b.colorHex)
+                .put("enabled", b.enabled)
+                .put("appendMode", b.appendMode)
+                .put("pressEnterAfter", b.pressEnterAfter)
+            arr.put(obj)
+        }
+        return arr.toString()
+    }
+
+    internal fun decodeButtons(rawJson: String?): List<FloatingButtonProfile> {
+        if (rawJson.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(rawJson)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val rawSep = obj.optString("separator", RepeatSeparator.NEWLINE.name)
+                    val sep = runCatching { RepeatSeparator.valueOf(rawSep) }
+                        .getOrDefault(RepeatSeparator.NEWLINE)
+                    add(
+                        FloatingButtonProfile(
+                            id = obj.optString("id").ifBlank { "btn_$i" },
+                            label = obj.optString("label", "${i + 1}").take(3),
+                            text = obj.optString("text", ""),
+                            repeatCount = obj.optInt("repeatCount", 1).coerceIn(1, 1000),
+                            speedCps = obj.optInt("speedCps", 500).coerceIn(1, 1000),
+                            intervalDelayMs = obj.optLong("intervalDelayMs", 100L).coerceIn(0L, 10000L),
+                            separator = sep,
+                            position = FloatingPosition(
+                                xFraction = obj.optDouble("posX", 0.90).toFloat(),
+                                yFraction = obj.optDouble("posY", 0.56).toFloat()
+                            ).clamped(),
+                            colorHex = obj.optLong("colorHex", ButtonPalette.CYAN),
+                            enabled = obj.optBoolean("enabled", true),
+                            appendMode = obj.optBoolean("appendMode", true),
+                            pressEnterAfter = obj.optBoolean("pressEnterAfter", false)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+}
