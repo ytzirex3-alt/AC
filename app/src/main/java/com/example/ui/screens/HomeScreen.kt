@@ -1,9 +1,8 @@
 package com.example.ui.screens
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -17,16 +16,19 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Bolt
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.filled.Visibility
@@ -35,22 +37,20 @@ import androidx.compose.material.icons.outlined.Analytics
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.TextFields
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -59,15 +59,39 @@ import com.example.R
 import com.example.data.ButtonWriteMode
 import com.example.data.FloatingButtonProfile
 import com.example.data.ServiceStatus
+import com.example.data.SpeedUnit
 import com.example.ui.MainUiState
 import com.example.ui.components.BlockActionButton
 import com.example.ui.components.ButtonGlyph
-import com.example.ui.components.MetricTile
 import com.example.ui.components.ObsidianCard
-import com.example.ui.components.StatusPill
+import com.example.ui.components.PixelHeroBanner
+import com.example.ui.components.PixelKpiCard
+import com.example.ui.components.PixelNotchShape
+import com.example.ui.components.PixelQuickTile
+import com.example.ui.components.PixelSectionHeader
+import com.example.ui.components.PixelSquareButton
 import com.example.ui.components.formatCompactNumber
 import com.example.ui.components.formatCps
-import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.ClarkBlue
+import com.example.ui.theme.ClarkBlueInk
+import com.example.ui.theme.ClarkBlueShadow
+import com.example.ui.theme.ClarkCobalt
+import com.example.ui.theme.ClarkCobaltShadow
+import com.example.ui.theme.ClarkCoral
+import com.example.ui.theme.ClarkCoralInk
+import com.example.ui.theme.ClarkCoralShadow
+import com.example.ui.theme.ClarkMint
+import com.example.ui.theme.ClarkMintInk
+import com.example.ui.theme.ClarkMintShadow
+import com.example.ui.theme.ClarkOrange
+import com.example.ui.theme.ClarkOrangeInk
+import com.example.ui.theme.ClarkOrangeShadow
+import com.example.ui.theme.ClarkPurple
+import com.example.ui.theme.ClarkPurpleInk
+import com.example.ui.theme.ClarkPurpleShadow
+import com.example.ui.theme.ClarkYellow
+import com.example.ui.theme.ClarkYellowInk
+import com.example.ui.theme.ClarkYellowShadow
 
 @Composable
 fun HomeScreen(
@@ -79,7 +103,9 @@ fun HomeScreen(
     onRequestAccessibility: () -> Unit,
     onConfigureIme: () -> Unit,
     onOpenPositionPicker: (String?) -> Unit,
-    onOpenLabForButton: (String) -> Unit,
+    onOpenLabForButton: (String?) -> Unit,
+    onOpenSettings: () -> Unit,
+    onRefreshStatus: () -> Unit,
     onAddButton: () -> Unit,
     onEditButton: (FloatingButtonProfile) -> Unit,
     onDeleteButton: (String) -> Unit,
@@ -88,6 +114,9 @@ fun HomeScreen(
     modifier: Modifier = Modifier
 ) {
     val settings = uiState.settings
+    val perms = uiState.permissions
+    val isActive = uiState.serviceStatus == ServiceStatus.ACTIVE_VISIBLE
+    val isHidden = uiState.serviceStatus == ServiceStatus.ACTIVE_HIDDEN
 
     Box(
         modifier = modifier
@@ -100,426 +129,494 @@ fun HomeScreen(
                 .fillMaxSize()
                 .widthIn(max = 680.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(bottom = 20.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Minecraft.net-Style Featured News Hero Banner
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(190.dp)
-                    .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+            // 1. Clark-style Header (right/start: pixel cobalt badge + bold title, left/end: crisp white square buttons)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Image(
-                    painter = painterResource(id = R.drawable.hero_voxel_banner_1798298802396),
-                    contentDescription = null,
-                    contentScale = ContentScale.Crop,
-                    modifier = Modifier.fillMaxSize()
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(
-                            Brush.verticalGradient(
-                                0.0f to Color(0x33171615),
-                                0.55f to Color(0x99171615),
-                                1.0f to MaterialTheme.colorScheme.background
-                            )
-                        )
-                )
-
-                // Top-end theme toggle over banner
-                IconButton(
-                    onClick = onToggleTheme,
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp)
-                        .testTag("theme_toggle_button")
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(3.dp),
-                        color = Color(0xAA171615),
-                        border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(PixelNotchShape(3.dp))
+                            .background(ClarkCobaltShadow)
+                            .padding(bottom = 4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .clip(PixelNotchShape(2.dp))
+                                .background(ClarkCobalt),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Bolt,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(22.dp)
+                            )
+                        }
+                    }
+
+                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.titleMedium.copy(fontSize = 15.sp),
+                            color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(R.string.app_subtitle),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PixelSquareButton(
+                        onClick = onRefreshStatus,
+                        borderColor = ClarkBlue.copy(alpha = 0.5f),
+                        modifier = Modifier.testTag("refresh_status_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Filled.Refresh,
+                            contentDescription = stringResource(R.string.cd_refresh_status),
+                            tint = ClarkCobalt,
+                            modifier = Modifier.size(22.dp)
+                        )
+                    }
+
+                    PixelSquareButton(
+                        onClick = onToggleTheme,
+                        borderColor = ClarkCoral.copy(alpha = 0.55f),
+                        modifier = Modifier.testTag("theme_toggle_button")
                     ) {
                         Icon(
                             imageVector = if (settings.darkMode) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
                             contentDescription = stringResource(R.string.cd_theme_toggle),
-                            tint = Color.White,
-                            modifier = Modifier.padding(6.dp)
+                            tint = if (settings.darkMode) ClarkYellowShadow else ClarkCoralShadow,
+                            modifier = Modifier.size(22.dp)
                         )
                     }
-                }
-
-                // Editorial headline & badge bottom-aligned
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomStart)
-                        .padding(horizontal = 16.dp, vertical = 12.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Surface(
-                        shape = RoundedCornerShape(2.dp),
-                        color = MaterialTheme.colorScheme.tertiary
-                    ) {
-                        Text(
-                            text = stringResource(R.string.hero_badge_release),
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = Color(0xFF1A1200),
-                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.app_name),
-                        style = MaterialTheme.typography.displaySmall,
-                        color = Color.White
-                    )
-                    Text(
-                        text = stringResource(R.string.app_subtitle),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = Color(0xFFDAD6CE),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
                 }
             }
 
-            Column(
-                modifier = Modifier.padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
-            ) {
-                // Service Control Deck
-                ObsidianCard(
-                    borderColor = if (uiState.serviceStatus == ServiceStatus.ACTIVE_VISIBLE && uiState.permissions.accessibilityEnabled) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.outline
-                    }
+            // 2. Soft Coral Alert Strip (matches Clark error bar, shown only when overlay permission missing)
+            if (!perms.overlayGranted) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(PixelNotchShape(3.dp))
+                        .background(ClarkCoralShadow)
+                        .padding(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 4.dp)
                 ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(PixelNotchShape(2.dp))
+                            .background(MaterialTheme.colorScheme.errorContainer)
+                            .padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        val (overlayLabel, overlayDot, overlayBg, overlayFg) = when {
-                            !uiState.permissions.overlayGranted -> StatusStyle(
-                                stringResource(R.string.service_status_needs_permission),
-                                MaterialTheme.colorScheme.tertiary,
-                                MaterialTheme.colorScheme.tertiaryContainer,
-                                MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-                            uiState.serviceStatus == ServiceStatus.ACTIVE_VISIBLE -> StatusStyle(
-                                stringResource(R.string.service_status_active),
-                                MaterialTheme.colorScheme.primary,
-                                MaterialTheme.colorScheme.primaryContainer,
-                                MaterialTheme.colorScheme.onPrimaryContainer
-                            )
-                            uiState.serviceStatus == ServiceStatus.ACTIVE_HIDDEN -> StatusStyle(
-                                stringResource(R.string.service_status_hidden),
-                                MaterialTheme.colorScheme.tertiary,
-                                MaterialTheme.colorScheme.tertiaryContainer,
-                                MaterialTheme.colorScheme.onTertiaryContainer
-                            )
-                            else -> StatusStyle(
-                                stringResource(R.string.service_status_stopped),
-                                MaterialTheme.colorScheme.outlineVariant,
-                                MaterialTheme.colorScheme.surfaceVariant,
-                                MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        StatusPill(overlayLabel, overlayDot, overlayBg, overlayFg)
+                        Icon(
+                            imageVector = Icons.Filled.ErrorOutline,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.size(22.dp)
+                        )
                         Text(
-                            text = "${settings.enabledButtonsCount()}/${settings.buttons.size}",
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontSize = 12.sp,
-                            color = MaterialTheme.colorScheme.secondary,
-                            fontWeight = FontWeight.Bold
+                            text = stringResource(R.string.overlay_warning_banner),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onErrorContainer,
+                            modifier = Modifier.weight(1f)
                         )
-                    }
-
-                    Spacer(modifier = Modifier.height(10.dp))
-
-                    // Key Mapper-style Companion Keyboard (IME) status block
-                    val imeReady = uiState.permissions.imeSelected
-                    val imeEnabled = uiState.permissions.imeEnabled
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { onConfigureIme() }
-                            .testTag("ime_status_banner"),
-                        shape = RoundedCornerShape(3.dp),
-                        color = when {
-                            imeReady -> MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.78f)
-                            imeEnabled -> MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.78f)
-                            else -> MaterialTheme.colorScheme.surfaceContainerLowest
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            when {
-                                imeReady -> MaterialTheme.colorScheme.primary
-                                imeEnabled -> MaterialTheme.colorScheme.tertiary
-                                else -> MaterialTheme.colorScheme.outlineVariant
-                            }
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Keyboard,
-                                    contentDescription = null,
-                                    tint = when {
-                                        imeReady -> MaterialTheme.colorScheme.primary
-                                        imeEnabled -> MaterialTheme.colorScheme.tertiary
-                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.perm_ime_title),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Text(
-                                text = stringResource(
-                                    when {
-                                        imeReady -> R.string.ime_status_active
-                                        imeEnabled -> R.string.btn_select_ime
-                                        else -> R.string.btn_enable_ime
-                                    }
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = when {
-                                    imeReady -> MaterialTheme.colorScheme.onPrimaryContainer
-                                    imeEnabled -> MaterialTheme.colorScheme.onTertiaryContainer
-                                    else -> MaterialTheme.colorScheme.primary
-                                }
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    // Accessibility status block
-                    Surface(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(enabled = !uiState.permissions.accessibilityEnabled) {
-                                onRequestAccessibility()
-                            }
-                            .testTag("a11y_status_banner"),
-                        shape = RoundedCornerShape(3.dp),
-                        color = if (uiState.permissions.accessibilityEnabled) {
-                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
-                        } else {
-                            MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.75f)
-                        },
-                        border = BorderStroke(
-                            1.dp,
-                            if (uiState.permissions.accessibilityEnabled) {
-                                MaterialTheme.colorScheme.secondary.copy(alpha = 0.55f)
-                            } else {
-                                MaterialTheme.colorScheme.error.copy(alpha = 0.65f)
-                            }
-                        )
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.AccessibilityNew,
-                                    contentDescription = null,
-                                    tint = if (uiState.permissions.accessibilityEnabled) {
-                                        MaterialTheme.colorScheme.secondary
-                                    } else {
-                                        MaterialTheme.colorScheme.error
-                                    },
-                                    modifier = Modifier.size(20.dp)
-                                )
-                                Text(
-                                    text = stringResource(R.string.perm_a11y_title),
-                                    style = MaterialTheme.typography.labelLarge,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Text(
-                                text = stringResource(
-                                    if (uiState.permissions.accessibilityEnabled) R.string.a11y_connected
-                                    else R.string.btn_grant_permission
-                                ),
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = if (uiState.permissions.accessibilityEnabled) {
-                                    MaterialTheme.colorScheme.onSecondaryContainer
-                                } else {
-                                    MaterialTheme.colorScheme.onErrorContainer
-                                }
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.height(12.dp))
-
-                    // Chunky 3D-Bevel Primary Controls
-                    if (uiState.serviceStatus == ServiceStatus.STOPPED) {
                         BlockActionButton(
                             onClick = onEnableFloating,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("enable_floating_button")
+                            baseColor = MaterialTheme.colorScheme.surface,
+                            topHighlight = MaterialTheme.colorScheme.surface,
+                            bottomShadow = ClarkCoralShadow,
+                            modifier = Modifier.height(48.dp)
                         ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White)
-                            Spacer(modifier = Modifier.width(8.dp))
                             Text(
-                                text = stringResource(R.string.btn_enable_floating),
-                                color = Color.White,
-                                fontWeight = FontWeight.Bold
+                                text = stringResource(R.string.btn_grant_permission),
+                                color = ClarkCoralShadow,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
-                        ) {
-                            if (uiState.serviceStatus == ServiceStatus.ACTIVE_VISIBLE) {
-                                BlockActionButton(
-                                    onClick = onHideFloating,
-                                    baseColor = Color(0xFF474340),
-                                    topHighlight = Color(0xFF66605C),
-                                    bottomShadow = Color(0xFF2B2826),
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("hide_floating_button")
-                                ) {
-                                    Icon(Icons.Filled.VisibilityOff, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.btn_hide_floating), color = Color.White, fontWeight = FontWeight.Bold)
-                                }
-                            } else {
-                                BlockActionButton(
-                                    onClick = onShowFloating,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("show_floating_button")
-                                ) {
-                                    Icon(Icons.Filled.Visibility, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text(stringResource(R.string.btn_show_floating), color = Color.White, fontWeight = FontWeight.Bold)
-                                }
-                            }
-
-                            BlockActionButton(
-                                onClick = onStopFloating,
-                                baseColor = Color(0xFFB82E2E),
-                                topHighlight = Color(0xFFE05252),
-                                bottomShadow = Color(0xFF7A1A1A),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .testTag("stop_floating_button")
-                            ) {
-                                Icon(Icons.Filled.Stop, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text(stringResource(R.string.btn_stop_floating), color = Color.White, fontWeight = FontWeight.Bold)
-                            }
-                        }
                     }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-                    Text(
-                        text = stringResource(R.string.a11y_tap_hint),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
                 }
+            }
 
-                // Editorial Stats Row
+            // 3. Clark Quick Create Action Bar (white pixel box + icon + hint + solid cobalt button)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(PixelNotchShape(3.dp))
+                    .background(MaterialTheme.colorScheme.outline)
+                    .padding(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 4.dp)
+            ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(PixelNotchShape(2.dp))
+                        .background(MaterialTheme.colorScheme.surface)
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    MetricTile(
-                        label = stringResource(R.string.stats_total_chars),
-                        value = formatCompactNumber(settings.totalCharsWritten),
-                        icon = Icons.Outlined.TextFields,
-                        accent = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.weight(1f)
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                        tint = ClarkCobalt,
+                        modifier = Modifier.size(24.dp)
                     )
-                    MetricTile(
-                        label = stringResource(R.string.stats_peak_speed),
-                        value = formatCps(settings.peakMeasuredCps),
-                        icon = Icons.Outlined.Analytics,
-                        accent = MaterialTheme.colorScheme.tertiary,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
-
-                // Multi-Button Key-Mapper Header
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
                     Text(
-                        text = stringResource(R.string.section_buttons_list),
-                        style = MaterialTheme.typography.titleLarge
+                        text = stringResource(R.string.home_quick_create_hint),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     BlockActionButton(
                         onClick = onAddButton,
                         modifier = Modifier.testTag("add_floating_button")
                     ) {
-                        Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                        Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.btn_add_button), color = Color.White, fontWeight = FontWeight.Bold)
-                    }
-                }
-
-                if (settings.buttons.isEmpty()) {
-                    ObsidianCard {
-                        Text(stringResource(R.string.empty_buttons_title), style = MaterialTheme.typography.titleMedium)
-                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            stringResource(R.string.empty_buttons_desc),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                } else {
-                    settings.buttons.forEach { button ->
-                        FloatingButtonProfileCard(
-                            profile = button,
-                            isTyping = uiState.activeTypingButtonId == button.id,
-                            onToggleEnabled = { enabled -> onToggleButtonEnabled(button.id, enabled) },
-                            onEdit = { onEditButton(button) },
-                            onPlace = { onOpenPositionPicker(button.id) },
-                            onTest = { onOpenLabForButton(button.id) },
-                            onDelete = { onDeleteButton(button.id) },
-                            canDelete = settings.buttons.size > 1
+                            text = stringResource(R.string.btn_add_button),
+                            color = Color.White,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1
                         )
                     }
                 }
             }
+
+            // 4. Sunny Yellow Clark Hero Studio Banner (service state + main start/stop action)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                val heroTitle = when {
+                    isActive -> stringResource(R.string.hero_title_running)
+                    isHidden -> stringResource(R.string.hero_title_hidden)
+                    else -> stringResource(R.string.hero_title_stopped)
+                }
+                val heroSubtitle = if (isActive) {
+                    stringResource(R.string.hero_subtitle_counts, settings.enabledButtonsCount(), settings.buttons.size)
+                } else {
+                    stringResource(R.string.hero_subtitle_stopped, settings.enabledButtonsCount(), settings.buttons.size)
+                }
+                val heroBadge = when {
+                    isActive -> stringResource(R.string.hero_btn_stop)
+                    isHidden -> stringResource(R.string.hero_btn_show)
+                    else -> stringResource(R.string.hero_btn_start)
+                }
+                val heroIcon = when {
+                    isActive -> Icons.Filled.Stop
+                    isHidden -> Icons.Filled.Visibility
+                    else -> Icons.Filled.PlayArrow
+                }
+
+                PixelHeroBanner(
+                    title = heroTitle,
+                    subtitle = heroSubtitle,
+                    badgeLabel = heroBadge,
+                    icon = heroIcon,
+                    onActionClick = {
+                        when {
+                            isActive -> onStopFloating()
+                            isHidden -> onShowFloating()
+                            else -> onEnableFloating()
+                        }
+                    },
+                    containerColor = if (isActive) ClarkMint else ClarkYellow,
+                    shadowColor = if (isActive) ClarkMintShadow else ClarkYellowShadow,
+                    inkColor = if (isActive) ClarkMintInk else ClarkYellowInk,
+                    modifier = Modifier.testTag(
+                        when {
+                            isActive -> "stop_floating_button"
+                            isHidden -> "show_floating_button"
+                            else -> "enable_floating_button"
+                        }
+                    )
+                )
+
+                // Quick Hide / Show / Stop controls when service is running
+                if (uiState.serviceStatus != ServiceStatus.STOPPED) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        if (isActive) {
+                            BlockActionButton(
+                                onClick = onHideFloating,
+                                baseColor = ClarkBlue,
+                                topHighlight = Color(0xFF839CFB),
+                                bottomShadow = ClarkBlueShadow,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("hide_floating_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.VisibilityOff,
+                                    contentDescription = null,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.btn_hide_floating),
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        } else {
+                            BlockActionButton(
+                                onClick = onShowFloating,
+                                baseColor = ClarkMint,
+                                topHighlight = Color(0xFF86EBB9),
+                                bottomShadow = ClarkMintShadow,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("show_floating_secondary_button")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Visibility,
+                                    contentDescription = null,
+                                    tint = ClarkMintInk,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text(
+                                    text = stringResource(R.string.btn_show_floating),
+                                    color = ClarkMintInk,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+
+                        BlockActionButton(
+                            onClick = onStopFloating,
+                            baseColor = ClarkCoral,
+                            topHighlight = Color(0xFFFB9292),
+                            bottomShadow = ClarkCoralShadow,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("stop_floating_secondary_button")
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Stop,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = stringResource(R.string.btn_stop_floating),
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
+
+            // 5. Quick Access Horizontal Pixel Tiles (exact match to Clark screenshot!)
+            PixelSectionHeader(title = stringResource(R.string.section_quick_access))
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PixelQuickTile(
+                    label = stringResource(R.string.btn_add_button),
+                    icon = Icons.Filled.Add,
+                    containerColor = ClarkBlue,
+                    shadowColor = ClarkBlueShadow,
+                    inkColor = ClarkBlueInk,
+                    onClick = onAddButton
+                )
+                PixelQuickTile(
+                    label = stringResource(R.string.nav_lab),
+                    icon = Icons.Filled.Speed,
+                    containerColor = ClarkYellow,
+                    shadowColor = ClarkYellowShadow,
+                    inkColor = ClarkYellowInk,
+                    onClick = { onOpenLabForButton(null) }
+                )
+                PixelQuickTile(
+                    label = stringResource(R.string.nav_position),
+                    icon = Icons.Filled.OpenWith,
+                    containerColor = ClarkCoral,
+                    shadowColor = ClarkCoralShadow,
+                    inkColor = ClarkCoralInk,
+                    onClick = { onOpenPositionPicker(null) }
+                )
+                PixelQuickTile(
+                    label = stringResource(R.string.nav_settings),
+                    icon = Icons.Filled.Settings,
+                    containerColor = ClarkPurple,
+                    shadowColor = ClarkPurpleShadow,
+                    inkColor = ClarkPurpleInk,
+                    onClick = onOpenSettings
+                )
+            }
+
+            // 6. Control Center & Vibrant 2-Column KPI Cards (exact twin of Clark screenshot!)
+            PixelSectionHeader(title = stringResource(R.string.section_control_center))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                val imeReady = perms.imeSelected
+                val imeSubtitle = stringResource(
+                    when {
+                        perms.imeSelected -> R.string.ime_status_active
+                        perms.imeEnabled -> R.string.ime_status_enabled
+                        else -> R.string.ime_status_disabled
+                    }
+                )
+                PixelKpiCard(
+                    title = stringResource(R.string.perm_ime_title),
+                    subtitle = imeSubtitle,
+                    value = stringResource(if (imeReady) R.string.kpi_ready_short else R.string.kpi_pending_short),
+                    icon = Icons.Filled.Keyboard,
+                    containerColor = if (imeReady) ClarkMint else ClarkCoral,
+                    shadowColor = if (imeReady) ClarkMintShadow else ClarkCoralShadow,
+                    inkColor = if (imeReady) ClarkMintInk else ClarkCoralInk,
+                    onClick = onConfigureIme,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("ime_status_banner")
+                )
+
+                val a11yReady = perms.accessibilityEnabled
+                PixelKpiCard(
+                    title = stringResource(R.string.perm_a11y_title),
+                    subtitle = stringResource(if (a11yReady) R.string.a11y_connected else R.string.a11y_disconnected),
+                    value = stringResource(if (a11yReady) R.string.kpi_ready_short else R.string.kpi_pending_short),
+                    icon = Icons.Filled.AccessibilityNew,
+                    containerColor = if (a11yReady) ClarkBlue else ClarkCoral,
+                    shadowColor = if (a11yReady) ClarkBlueShadow else ClarkCoralShadow,
+                    inkColor = if (a11yReady) ClarkBlueInk else ClarkCoralInk,
+                    onClick = { if (!a11yReady) onRequestAccessibility() },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("a11y_status_banner")
+                )
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                PixelKpiCard(
+                    title = stringResource(R.string.stats_total_chars),
+                    subtitle = "${settings.buttons.size} زر محفوظ",
+                    value = formatCompactNumber(settings.totalCharsWritten),
+                    icon = Icons.Outlined.TextFields,
+                    containerColor = ClarkYellow,
+                    shadowColor = ClarkYellowShadow,
+                    inkColor = ClarkYellowInk,
+                    modifier = Modifier.weight(1f)
+                )
+
+                PixelKpiCard(
+                    title = stringResource(R.string.stats_peak_speed),
+                    subtitle = stringResource(R.string.kpi_cps_unit),
+                    value = formatCps(settings.peakMeasuredCps),
+                    icon = Icons.Outlined.Analytics,
+                    containerColor = ClarkOrange,
+                    shadowColor = ClarkOrangeShadow,
+                    inkColor = ClarkOrangeInk,
+                    modifier = Modifier.weight(1f)
+                )
+            }
+
+            // 7. Your Floating Buttons List
+            PixelSectionHeader(
+                title = stringResource(R.string.section_buttons_list),
+                trailing = {
+                    Box(
+                        modifier = Modifier
+                            .clip(PixelNotchShape(2.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer)
+                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = "${settings.enabledButtonsCount()}/${settings.buttons.size}",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            maxLines = 1
+                        )
+                    }
+                }
+            )
+
+            Text(
+                text = stringResource(R.string.a11y_tap_hint),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+
+            if (settings.buttons.isEmpty()) {
+                ObsidianCard {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 8.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.empty_buttons_title),
+                            style = MaterialTheme.typography.titleMedium
+                        )
+                        Text(
+                            text = stringResource(R.string.empty_buttons_desc),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            } else {
+                settings.buttons.forEach { button ->
+                    FloatingButtonProfileCard(
+                        profile = button,
+                        isTyping = uiState.activeTypingButtonId == button.id,
+                        onToggleEnabled = { enabled -> onToggleButtonEnabled(button.id, enabled) },
+                        onEdit = { onEditButton(button) },
+                        onPlace = { onOpenPositionPicker(button.id) },
+                        onTest = { onOpenLabForButton(button.id) },
+                        onDelete = { onDeleteButton(button.id) },
+                        canDelete = settings.buttons.size > 1
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(8.dp))
         }
     }
 }
@@ -536,6 +633,12 @@ private fun FloatingButtonProfileCard(
     canDelete: Boolean
 ) {
     val accent = Color(profile.colorHex)
+    val isSeries = profile.writeMode == ButtonWriteMode.SERIES
+    val speedLabel = when {
+        isSeries && profile.speedUnit == SpeedUnit.WORDS_PER_SEC -> "${profile.speedCps} خطوة/ث"
+        profile.speedUnit == SpeedUnit.WORDS_PER_SEC -> "${profile.speedCps} كلمة/ث"
+        else -> "${profile.speedCps} حرف/ث"
+    }
 
     ObsidianCard(
         borderColor = if (isTyping) accent else MaterialTheme.colorScheme.outline
@@ -545,68 +648,84 @@ private fun FloatingButtonProfileCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Blocky floating key icon preview
-            Surface(
-                modifier = Modifier.size(46.dp),
-                shape = RoundedCornerShape(4.dp),
-                color = if (isTyping) accent else MaterialTheme.colorScheme.surfaceContainerLowest,
-                border = BorderStroke(2.dp, accent)
+            // Pixel button preview badge
+            Box(
+                modifier = Modifier
+                    .size(50.dp)
+                    .clip(PixelNotchShape(3.dp))
+                    .background(accent)
+                    .padding(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 4.dp)
             ) {
-                Box(contentAlignment = Alignment.Center) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(PixelNotchShape(2.dp))
+                        .background(if (isTyping) accent else MaterialTheme.colorScheme.surfaceContainerLowest),
+                    contentAlignment = Alignment.Center
+                ) {
                     ButtonGlyph(
                         icon = profile.icon,
                         fallbackLabel = profile.displayBadge(),
-                        tint = if (isTyping) Color(0xFF171615) else accent,
+                        tint = if (isTyping) Color.White else accent,
                         iconModifier = Modifier.size(24.dp),
-                        textSize = if (profile.displayBadge().length >= 3) 12.sp else 15.sp,
+                        textSize = if (profile.displayBadge().length >= 3) 12.sp else 16.sp,
                         isActiveTyping = isTyping
                     )
                 }
             }
 
-            Column(modifier = Modifier.weight(1f)) {
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
                 val previewText = profile.summaryPreview()
                 Text(
                     text = previewText.ifBlank { stringResource(R.string.hint_target_text) },
                     style = MaterialTheme.typography.titleMedium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                     color = if (previewText.isBlank()) {
                         MaterialTheme.colorScheme.onSurfaceVariant
                     } else {
                         MaterialTheme.colorScheme.onSurface
-                    }
+                    },
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    if (profile.writeMode == ButtonWriteMode.SERIES) {
-                        Surface(
-                            shape = RoundedCornerShape(2.dp),
-                            color = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.22f)
-                        ) {
-                            Text(
-                                text = stringResource(R.string.series_badge),
-                                style = MaterialTheme.typography.labelSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = MaterialTheme.colorScheme.tertiary,
-                                modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
-                        }
+                    Box(
+                        modifier = Modifier
+                            .clip(PixelNotchShape(2.dp))
+                            .background(if (isSeries) ClarkYellow else ClarkMint)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = stringResource(if (isSeries) R.string.series_badge else R.string.single_badge),
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isSeries) ClarkYellowInk else ClarkMintInk,
+                            maxLines = 1,
+                            softWrap = false
+                        )
                     }
+
                     Text(
-                        text = "${profile.speedBadge()} • ${profile.sizeDp}dp",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 11.sp,
-                        color = accent
+                        text = speedLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false
                     )
+
                     if (isTyping) {
                         Text(
                             text = stringResource(R.string.active_typing_badge),
                             style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.primary
+                            color = accent,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                 }
@@ -619,64 +738,90 @@ private fun FloatingButtonProfileCard(
             )
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(10.dp))
+        HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+        Spacer(modifier = Modifier.height(10.dp))
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            OutlinedButton(
-                onClick = onEdit,
+            Box(
                 modifier = Modifier
                     .weight(1f)
                     .height(48.dp)
-                    .testTag("edit_button_${profile.id}"),
-                shape = RoundedCornerShape(3.dp)
+                    .clip(PixelNotchShape(3.dp))
+                    .background(ClarkCobaltShadow)
+                    .clickable(role = Role.Button, onClick = onEdit)
+                    .padding(bottom = 3.dp)
+                    .testTag("edit_button_${profile.id}")
             ) {
-                Icon(Icons.Filled.Edit, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text(stringResource(R.string.cd_edit_button), maxLines = 1)
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(PixelNotchShape(2.dp))
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    horizontalArrangement = Arrangement.Center,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Edit,
+                        contentDescription = null,
+                        tint = ClarkCobalt,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text(
+                        text = stringResource(R.string.cd_edit_button),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = ClarkCobalt,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
-            IconButton(
+
+            PixelSquareButton(
                 onClick = onPlace,
+                borderColor = ClarkBlue.copy(alpha = 0.55f),
                 modifier = Modifier.testTag("place_button_${profile.id}")
             ) {
                 Icon(
                     imageVector = Icons.Filled.OpenWith,
                     contentDescription = stringResource(R.string.cd_place_button),
-                    tint = MaterialTheme.colorScheme.secondary
+                    tint = ClarkBlueShadow,
+                    modifier = Modifier.size(20.dp)
                 )
             }
-            IconButton(
+
+            PixelSquareButton(
                 onClick = onTest,
+                borderColor = ClarkMint.copy(alpha = 0.8f),
                 modifier = Modifier.testTag("test_button_${profile.id}")
             ) {
                 Icon(
                     imageVector = Icons.Filled.Speed,
                     contentDescription = stringResource(R.string.cd_test_button),
-                    tint = MaterialTheme.colorScheme.primary
+                    tint = ClarkMintShadow,
+                    modifier = Modifier.size(20.dp)
                 )
             }
+
             if (canDelete) {
-                IconButton(
+                PixelSquareButton(
                     onClick = onDelete,
+                    borderColor = ClarkCoral.copy(alpha = 0.7f),
                     modifier = Modifier.testTag("delete_button_${profile.id}")
                 ) {
                     Icon(
-                        imageVector = Icons.Filled.Delete,
+                        imageVector = Icons.Filled.DeleteOutline,
                         contentDescription = stringResource(R.string.cd_delete_button),
-                        tint = MaterialTheme.colorScheme.error
+                        tint = ClarkCoralShadow,
+                        modifier = Modifier.size(20.dp)
                     )
                 }
             }
         }
     }
 }
-
-private data class StatusStyle(
-    val label: String,
-    val dot: Color,
-    val bg: Color,
-    val fg: Color
-)

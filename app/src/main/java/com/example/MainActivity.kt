@@ -14,13 +14,21 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.OpenWith
@@ -31,16 +39,13 @@ import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -53,13 +58,20 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -68,7 +80,9 @@ import com.example.data.ButtonIcon
 import com.example.data.ButtonPalette
 import com.example.data.FloatingButtonProfile
 import com.example.ui.MainViewModel
+import com.example.ui.components.BlockActionButton
 import com.example.ui.components.ButtonEditorDialog
+import com.example.ui.components.PixelNotchShape
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LabScreen
 import com.example.ui.screens.PositionScreen
@@ -265,17 +279,19 @@ private fun FloatingAutoWriterRoot(
     if (uiState.showOverlayRationaleDialog) {
         AlertDialog(
             onDismissRequest = { viewModel.dismissOverlayRationale() },
-            title = { Text(stringResource(R.string.perm_overlay_title)) },
-            text = { Text(stringResource(R.string.perm_overlay_desc)) },
+            shape = PixelNotchShape(4.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text(stringResource(R.string.perm_overlay_title), style = MaterialTheme.typography.titleLarge) },
+            text = { Text(stringResource(R.string.perm_overlay_desc), style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
-                Button(
+                BlockActionButton(
                     onClick = {
                         viewModel.dismissOverlayRationale()
                         onOpenOverlaySettings()
                     },
                     modifier = Modifier.testTag("confirm_overlay_rationale_button")
                 ) {
-                    Text(stringResource(R.string.btn_grant_permission))
+                    Text(stringResource(R.string.btn_grant_permission), color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -289,17 +305,19 @@ private fun FloatingAutoWriterRoot(
     if (uiState.showA11yRationaleDialog) {
         AlertDialog(
             onDismissRequest = { viewModel.dismissA11yRationale() },
-            title = { Text(stringResource(R.string.perm_a11y_title)) },
-            text = { Text(stringResource(R.string.perm_a11y_desc)) },
+            shape = PixelNotchShape(4.dp),
+            containerColor = MaterialTheme.colorScheme.surface,
+            title = { Text(stringResource(R.string.perm_a11y_title), style = MaterialTheme.typography.titleLarge) },
+            text = { Text(stringResource(R.string.perm_a11y_desc), style = MaterialTheme.typography.bodyMedium) },
             confirmButton = {
-                Button(
+                BlockActionButton(
                     onClick = {
                         viewModel.dismissA11yRationale()
                         onOpenAccessibilitySettings()
                     },
                     modifier = Modifier.testTag("confirm_a11y_rationale_button")
                 ) {
-                    Text(stringResource(R.string.btn_open_settings))
+                    Text(stringResource(R.string.btn_open_settings), color = Color.White, fontWeight = FontWeight.Bold)
                 }
             },
             dismissButton = {
@@ -319,26 +337,11 @@ private fun FloatingAutoWriterRoot(
             snackbarHost = { SnackbarHost(snackbarHostState) },
             bottomBar = {
                 if (!useRail) {
-                    NavigationBar(
-                        containerColor = MaterialTheme.colorScheme.surface,
-                        tonalElevation = 2.dp
-                    ) {
-                        destinations.forEach { dest ->
-                            val selected = selectedTab == dest.index
-                            NavigationBarItem(
-                                selected = selected,
-                                onClick = { selectedTab = dest.index },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = stringResource(dest.labelRes)
-                                    )
-                                },
-                                label = { Text(stringResource(dest.labelRes), maxLines = 1) },
-                                modifier = Modifier.testTag(dest.testTag)
-                            )
-                        }
-                    }
+                    ClarkBottomBar(
+                        destinations = destinations,
+                        selectedTab = selectedTab,
+                        onSelect = { selectedTab = it }
+                    )
                 }
             }
         ) { innerPadding ->
@@ -348,23 +351,11 @@ private fun FloatingAutoWriterRoot(
                     .padding(innerPadding)
             ) {
                 if (useRail) {
-                    NavigationRail(containerColor = MaterialTheme.colorScheme.surface) {
-                        destinations.forEach { dest ->
-                            val selected = selectedTab == dest.index
-                            NavigationRailItem(
-                                selected = selected,
-                                onClick = { selectedTab = dest.index },
-                                icon = {
-                                    Icon(
-                                        imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                        contentDescription = stringResource(dest.labelRes)
-                                    )
-                                },
-                                label = { Text(stringResource(dest.labelRes), maxLines = 1) },
-                                modifier = Modifier.testTag(dest.testTag)
-                            )
-                        }
-                    }
+                    ClarkNavigationRail(
+                        destinations = destinations,
+                        selectedTab = selectedTab,
+                        onSelect = { selectedTab = it }
+                    )
                 }
 
                 Box(modifier = Modifier.weight(1f)) {
@@ -385,16 +376,18 @@ private fun FloatingAutoWriterRoot(
                                 selectedTab = MainActivity.TAB_POSITION
                             },
                             onOpenLabForButton = { btnId ->
-                                viewModel.selectButton(btnId)
+                                if (btnId != null) viewModel.selectButton(btnId)
                                 selectedTab = MainActivity.TAB_LAB
                             },
+                            onOpenSettings = { selectedTab = MainActivity.TAB_SETTINGS },
+                            onRefreshStatus = { viewModel.refreshPermissions() },
                             onAddButton = {
                                 val nextIndex = uiState.settings.buttons.size
                                 val newProfile = FloatingButtonProfile(
                                     label = "${nextIndex + 1}",
                                     text = "",
                                     repeatCount = 1,
-                                    speedCps = 600,
+                                    speedCps = 30,
                                     colorHex = ButtonPalette.all[nextIndex % ButtonPalette.all.size],
                                     icon = ButtonIcon.forIndex(nextIndex),
                                     position = FloatingButtonProfile.suggestedPositionForIndex(nextIndex)
@@ -441,6 +434,125 @@ private fun FloatingAutoWriterRoot(
                             onToggleDarkMode = { viewModel.toggleDarkMode() },
                             onResetStats = { viewModel.resetStats() },
                             onResetAllDefaults = { viewModel.resetAllDefaults() }
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClarkBottomBar(
+    destinations: List<NavDestination>,
+    selectedTab: Int,
+    onSelect: (Int) -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            HorizontalDivider(thickness = 2.dp, color = MaterialTheme.colorScheme.outline)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                destinations.forEach { dest ->
+                    val selected = selectedTab == dest.index
+                    val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                    val fg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                    val label = stringResource(dest.labelRes)
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(58.dp)
+                            .clip(PixelNotchShape(3.dp))
+                            .background(bg)
+                            .clickable(role = Role.Tab) { onSelect(dest.index) }
+                            .testTag(dest.testTag),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                        ) {
+                            Icon(
+                                imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                contentDescription = label,
+                                tint = fg,
+                                modifier = Modifier.size(22.dp)
+                            )
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelMedium,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = fg,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ClarkNavigationRail(
+    destinations: List<NavDestination>,
+    selectedTab: Int,
+    onSelect: (Int) -> Unit
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        modifier = Modifier.width(84.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .padding(horizontal = 6.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            destinations.forEach { dest ->
+                val selected = selectedTab == dest.index
+                val bg = if (selected) MaterialTheme.colorScheme.primaryContainer else Color.Transparent
+                val fg = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                val label = stringResource(dest.labelRes)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(60.dp)
+                        .clip(PixelNotchShape(3.dp))
+                        .background(bg)
+                        .clickable(role = Role.Tab) { onSelect(dest.index) }
+                        .testTag(dest.testTag),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Icon(
+                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                            contentDescription = label,
+                            tint = fg,
+                            modifier = Modifier.size(22.dp)
+                        )
+                        Text(
+                            text = label,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = fg,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

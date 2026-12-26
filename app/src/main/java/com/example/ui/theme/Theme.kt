@@ -9,80 +9,82 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 
-private val DarkColorScheme = darkColorScheme(
-    primary = GrassPrimary,
+private val ClarkLightColorScheme = lightColorScheme(
+    primary = ClarkCobalt,
     onPrimary = Color.White,
-    primaryContainer = GrassContainer,
-    onPrimaryContainer = OnGrassContainer,
-    secondary = DiamondCyan,
-    onSecondary = Color(0xFF072229),
-    secondaryContainer = DiamondContainer,
-    onSecondaryContainer = OnDiamondContainer,
-    tertiary = GoldAccent,
-    onTertiary = Color(0xFF2B1C00),
-    tertiaryContainer = GoldContainer,
-    onTertiaryContainer = OnGoldContainer,
-    error = RedstoneError,
-    onError = Color.White,
-    errorContainer = RedstoneContainer,
-    onErrorContainer = OnRedstoneContainer,
-    background = BlockBg,
-    onBackground = BoneTextPrimary,
-    surface = BlockSurface,
-    onSurface = BoneTextPrimary,
-    surfaceVariant = BlockSurfaceElevated,
-    onSurfaceVariant = AshTextSecondary,
-    surfaceContainerLowest = BlockSurfaceWell,
-    surfaceContainerLow = BlockSurface,
-    surfaceContainer = BlockSurfaceElevated,
-    outline = BlockBorder,
-    outlineVariant = BlockBorderBright
-)
-
-private val LightColorScheme = lightColorScheme(
-    primary = DayGreenPrimary,
-    onPrimary = Color.White,
-    primaryContainer = Color(0xFFD6F2C9),
-    onPrimaryContainer = Color(0xFF163D0B),
-    secondary = Color(0xFF0E7490),
+    primaryContainer = ClarkCobaltSoft,
+    onPrimaryContainer = ClarkOnCobaltSoft,
+    secondary = ClarkMintShadow,
     onSecondary = Color.White,
-    secondaryContainer = Color(0xFFCFFAFE),
-    onSecondaryContainer = Color(0xFF083344),
-    tertiary = Color(0xFFB45309),
+    secondaryContainer = Color(0xFFD9F9EA),
+    onSecondaryContainer = ClarkMintInk,
+    tertiary = ClarkYellowShadow,
     onTertiary = Color.White,
-    tertiaryContainer = Color(0xFFFEF3C7),
-    onTertiaryContainer = Color(0xFF451A03),
-    error = Color(0xFFB91C1C),
+    tertiaryContainer = Color(0xFFFFF2C2),
+    onTertiaryContainer = ClarkYellowInk,
+    error = ClarkCoralShadow,
     onError = Color.White,
-    errorContainer = Color(0xFFFEE2E2),
-    onErrorContainer = Color(0xFF7F1D1D),
-    background = DayBg,
-    onBackground = DayTextPrimary,
-    surface = DaySurface,
-    onSurface = DayTextPrimary,
-    surfaceVariant = DaySurfaceElevated,
-    onSurfaceVariant = DayTextSecondary,
-    surfaceContainerLowest = Color(0xFFE5E2DA),
-    surfaceContainerLow = DaySurface,
-    surfaceContainer = DaySurfaceElevated,
-    outline = DayBorder,
-    outlineVariant = Color(0xFF9F998E)
+    errorContainer = Color(0xFFFFE1E1),
+    onErrorContainer = ClarkCoralInk,
+    background = ClarkBgLight,
+    onBackground = ClarkTextPrimaryLight,
+    surface = ClarkSurfaceLight,
+    onSurface = ClarkTextPrimaryLight,
+    surfaceVariant = ClarkSurfaceSoftLight,
+    onSurfaceVariant = ClarkTextSecondaryLight,
+    surfaceContainerLowest = ClarkSurfaceLight,
+    surfaceContainerLow = ClarkSurfaceSoftLight,
+    surfaceContainer = ClarkSurfaceLight,
+    surfaceContainerHighest = Color(0xFFE7EEFA),
+    outline = ClarkBorderLight,
+    outlineVariant = ClarkBorderStrongLight
 )
 
-// Crisp blocky Minecraft.net corners
+private val ClarkDarkColorScheme = darkColorScheme(
+    primary = ClarkCobaltHighlight,
+    onPrimary = Color.White,
+    primaryContainer = Color(0xFF1D2D6E),
+    onPrimaryContainer = Color(0xFFDCE5FF),
+    secondary = ClarkMint,
+    onSecondary = ClarkMintInk,
+    secondaryContainer = Color(0xFF143C2B),
+    onSecondaryContainer = Color(0xFFB5F7D7),
+    tertiary = ClarkYellow,
+    onTertiary = ClarkYellowInk,
+    tertiaryContainer = Color(0xFF423206),
+    onTertiaryContainer = Color(0xFFFFE99E),
+    error = ClarkCoral,
+    onError = ClarkCoralInk,
+    errorContainer = Color(0xFF4B1616),
+    onErrorContainer = Color(0xFFFFC5C5),
+    background = ClarkBgDark,
+    onBackground = ClarkTextPrimaryDark,
+    surface = ClarkSurfaceDark,
+    onSurface = ClarkTextPrimaryDark,
+    surfaceVariant = ClarkSurfaceSoftDark,
+    onSurfaceVariant = ClarkTextSecondaryDark,
+    surfaceContainerLowest = Color(0xFF0D1120),
+    surfaceContainerLow = ClarkSurfaceDark,
+    surfaceContainer = ClarkSurfaceSoftDark,
+    surfaceContainerHighest = Color(0xFF2B3556),
+    outline = ClarkBorderDark,
+    outlineVariant = ClarkBorderStrongDark
+)
+
+// Crisp flat pixel geometry
 val AppShapes = Shapes(
-    small = RoundedCornerShape(2.dp),
-    medium = RoundedCornerShape(4.dp),
-    large = RoundedCornerShape(4.dp),
-    extraLarge = RoundedCornerShape(6.dp)
+    small = RoundedCornerShape(0.dp),
+    medium = RoundedCornerShape(0.dp),
+    large = RoundedCornerShape(0.dp),
+    extraLarge = RoundedCornerShape(0.dp)
 )
 
 @Composable
 fun FloatingAutoWriterTheme(
-    darkTheme: Boolean = true,
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
-    val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme
+    val colorScheme = if (darkTheme) ClarkDarkColorScheme else ClarkLightColorScheme
     MaterialTheme(
         colorScheme = colorScheme,
         typography = AppTypography,

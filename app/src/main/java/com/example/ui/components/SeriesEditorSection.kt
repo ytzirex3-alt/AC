@@ -1,7 +1,7 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -24,27 +23,32 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Stop
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
-import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.ClarkCobalt
+import com.example.ui.theme.ClarkCoral
+import com.example.ui.theme.ClarkCoralInk
+import com.example.ui.theme.ClarkCoralShadow
+import com.example.ui.theme.ClarkYellow
+import com.example.ui.theme.ClarkYellowInk
+import com.example.ui.theme.ClarkYellowShadow
 
 @Composable
 fun SeriesEditorSection(
@@ -62,30 +66,60 @@ fun SeriesEditorSection(
 ) {
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // 1. Visual Flow Preview Card (clearly shows: 1 -> 2 -> 3 -> STOP)
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = RoundedCornerShape(4.dp),
-            color = MaterialTheme.colorScheme.surfaceContainerLowest,
-            border = BorderStroke(1.5.dp, MaterialTheme.colorScheme.tertiary.copy(alpha = 0.7f))
+        // 1. Visual Flow Preview Card: [1] → [2] → [3] ■ (runs once then stops)
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(PixelNotchShape(3.dp))
+                .background(ClarkYellowShadow)
+                .padding(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 4.dp)
         ) {
             Column(
-                modifier = Modifier.padding(12.dp),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(PixelNotchShape(2.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text(
-                    text = stringResource(R.string.series_preview_title),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.series_preview_title),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f),
+                        maxLines = 2
+                    )
+                    if (seriesItems.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .clip(PixelNotchShape(2.dp))
+                                .background(ClarkYellow)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.series_steps_count, seriesItems.size),
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = ClarkYellowInk,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
 
                 if (seriesItems.isEmpty()) {
                     Text(
                         text = stringResource(R.string.series_empty_note),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.error
+                        color = ClarkCoralShadow
                     )
                 } else {
                     Row(
@@ -96,43 +130,49 @@ fun SeriesEditorSection(
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         seriesItems.forEachIndexed { idx, step ->
-                            Surface(
-                                shape = RoundedCornerShape(3.dp),
-                                color = accentColor.copy(alpha = 0.18f),
-                                border = BorderStroke(1.dp, accentColor)
+                            Box(
+                                modifier = Modifier
+                                    .clip(PixelNotchShape(2.dp))
+                                    .background(accentColor)
+                                    .padding(1.5.dp)
                             ) {
-                                Text(
-                                    text = step,
-                                    fontFamily = JetBrainsMonoFontFamily,
-                                    fontWeight = FontWeight.Bold,
-                                    fontSize = 13.sp,
-                                    color = accentColor,
-                                    maxLines = 1,
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
-                                )
+                                Box(
+                                    modifier = Modifier
+                                        .clip(PixelNotchShape(2.dp))
+                                        .background(accentColor.copy(alpha = 0.14f))
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                                ) {
+                                    Text(
+                                        text = step,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                             }
                             if (idx < seriesItems.lastIndex) {
                                 Icon(
                                     imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(14.dp)
+                                    modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
                         Spacer(modifier = Modifier.width(2.dp))
-                        // Clear STOP badge showing it runs ONCE and stops
-                        Surface(
-                            shape = RoundedCornerShape(3.dp),
-                            color = MaterialTheme.colorScheme.errorContainer
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(PixelNotchShape(2.dp))
+                                .background(ClarkCoral.copy(alpha = 0.25f)),
+                            contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.Stop,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier
-                                    .padding(4.dp)
-                                    .size(14.dp)
+                                tint = ClarkCoralShadow,
+                                modifier = Modifier.size(14.dp)
                             )
                         }
                     }
@@ -140,120 +180,156 @@ fun SeriesEditorSection(
             }
         }
 
-        // 2. Simple Add Step Row
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OutlinedTextField(
-                value = newStepText,
-                onValueChange = onNewStepTextChange,
-                label = { Text(stringResource(R.string.series_hint_input)) },
-                singleLine = true,
-                shape = RoundedCornerShape(3.dp),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                keyboardActions = KeyboardActions(onDone = { onAddStep() }),
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("editor_series_step_input")
-            )
-            BlockActionButton(
-                onClick = onAddStep,
-                modifier = Modifier
-                    .height(52.dp)
-                    .testTag("editor_series_add_button")
+        // 2. Add Step Input Row
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Filled.Add, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                Spacer(modifier = Modifier.width(2.dp))
-                Text(stringResource(R.string.series_add_step), color = Color.White, fontWeight = FontWeight.Bold)
+                OutlinedTextField(
+                    value = newStepText,
+                    onValueChange = onNewStepTextChange,
+                    label = { Text(stringResource(R.string.series_hint_input), maxLines = 1) },
+                    singleLine = true,
+                    shape = PixelNotchShape(3.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { onAddStep() }),
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("editor_series_step_input")
+                )
+                BlockActionButton(
+                    onClick = onAddStep,
+                    modifier = Modifier
+                        .height(54.dp)
+                        .testTag("editor_series_add_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Add,
+                        contentDescription = null,
+                        tint = Color.White,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(3.dp))
+                    Text(
+                        text = stringResource(R.string.series_add_step),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+
+            if (newStepText.trim().isNotEmpty()) {
+                Text(
+                    text = stringResource(R.string.series_pending_hint),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = ClarkYellowShadow
+                )
             }
         }
 
-        // 3. Ready Presets + Clear All
+        // 3. Quick Presets + Clear
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .horizontalScroll(rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text(
                 text = stringResource(R.string.series_presets_label),
                 style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false
             )
-            FilterChip(
+
+            PresetPixelChip(
+                label = stringResource(R.string.series_preset_123),
                 selected = seriesItems == listOf("1", "2", "3"),
                 onClick = { onApplyPreset(listOf("1", "2", "3")) },
-                label = { Text(stringResource(R.string.series_preset_123), maxLines = 1) },
-                shape = RoundedCornerShape(3.dp),
                 modifier = Modifier.testTag("series_preset_123")
             )
-            FilterChip(
+            PresetPixelChip(
+                label = stringResource(R.string.series_preset_12345),
                 selected = seriesItems == listOf("1", "2", "3", "4", "5"),
                 onClick = { onApplyPreset(listOf("1", "2", "3", "4", "5")) },
-                label = { Text(stringResource(R.string.series_preset_12345), maxLines = 1) },
-                shape = RoundedCornerShape(3.dp),
                 modifier = Modifier.testTag("series_preset_12345")
             )
-            FilterChip(
+            PresetPixelChip(
+                label = stringResource(R.string.series_preset_abc),
                 selected = seriesItems == listOf("A", "B", "C"),
                 onClick = { onApplyPreset(listOf("A", "B", "C")) },
-                label = { Text(stringResource(R.string.series_preset_abc), maxLines = 1) },
-                shape = RoundedCornerShape(3.dp),
                 modifier = Modifier.testTag("series_preset_abc")
             )
+
             if (seriesItems.isNotEmpty()) {
-                OutlinedButton(
-                    onClick = onClearAll,
-                    shape = RoundedCornerShape(3.dp),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.6f)),
+                Box(
                     modifier = Modifier
                         .height(48.dp)
+                        .clip(PixelNotchShape(3.dp))
+                        .background(ClarkCoralShadow)
+                        .clickable(role = Role.Button, onClick = onClearAll)
+                        .padding(bottom = 3.dp)
                         .testTag("series_clear_all")
                 ) {
-                    Text(
-                        text = stringResource(R.string.series_clear_all),
-                        color = MaterialTheme.colorScheme.error,
-                        fontSize = 12.sp,
-                        maxLines = 1
-                    )
+                    Box(
+                        modifier = Modifier
+                            .height(45.dp)
+                            .clip(PixelNotchShape(2.dp))
+                            .background(ClarkCoral)
+                            .padding(horizontal = 14.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.series_clear_all),
+                            color = ClarkCoralInk,
+                            style = MaterialTheme.typography.labelLarge,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
                 }
             }
         }
 
-        // 4. Clean Vertical Numbered Step Cards (Up / Down / Delete)
+        // 4. Clean Numbered Vertical Step Cards
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             seriesItems.forEachIndexed { idx, step ->
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(3.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerHighest,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(PixelNotchShape(3.dp))
+                        .background(MaterialTheme.colorScheme.outline)
+                        .padding(start = 1.5.dp, end = 1.5.dp, top = 1.5.dp, bottom = 3.dp)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .clip(PixelNotchShape(2.dp))
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest)
                             .padding(start = 10.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Number badge
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
-                                .background(accentColor, RoundedCornerShape(3.dp)),
+                                .size(30.dp)
+                                .clip(PixelNotchShape(2.dp))
+                                .background(accentColor),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = "${idx + 1}",
-                                fontFamily = JetBrainsMonoFontFamily,
                                 fontWeight = FontWeight.Bold,
-                                fontSize = 12.sp,
-                                color = Color(0xFF171615)
+                                fontSize = 13.sp,
+                                color = Color.White,
+                                maxLines = 1
                             )
                         }
 
@@ -261,9 +337,7 @@ fun SeriesEditorSection(
 
                         Text(
                             text = step,
-                            fontFamily = JetBrainsMonoFontFamily,
-                            fontWeight = FontWeight.Bold,
-                            fontSize = 16.sp,
+                            style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -278,7 +352,7 @@ fun SeriesEditorSection(
                             Icon(
                                 imageVector = Icons.Filled.ArrowUpward,
                                 contentDescription = stringResource(R.string.cd_move_step_up),
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
 
@@ -290,7 +364,7 @@ fun SeriesEditorSection(
                             Icon(
                                 imageVector = Icons.Filled.ArrowDownward,
                                 contentDescription = stringResource(R.string.cd_move_step_down),
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(19.dp)
                             )
                         }
 
@@ -301,13 +375,50 @@ fun SeriesEditorSection(
                             Icon(
                                 imageVector = Icons.Filled.DeleteOutline,
                                 contentDescription = stringResource(R.string.cd_remove_step),
-                                tint = MaterialTheme.colorScheme.error,
-                                modifier = Modifier.size(19.dp)
+                                tint = ClarkCoralShadow,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PresetPixelChip(
+    label: String,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val bg = if (selected) ClarkCobalt else MaterialTheme.colorScheme.surface
+    val border = if (selected) ClarkCobalt else MaterialTheme.colorScheme.outline
+    val fg = if (selected) Color.White else MaterialTheme.colorScheme.onSurface
+    Box(
+        modifier = modifier
+            .height(48.dp)
+            .clip(PixelNotchShape(3.dp))
+            .background(border)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(start = 1.5.dp, end = 1.5.dp, top = 1.5.dp, bottom = 3.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            modifier = Modifier
+                .clip(PixelNotchShape(2.dp))
+                .background(bg)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelLarge,
+                color = fg,
+                maxLines = 1,
+                softWrap = false
+            )
         }
     }
 }

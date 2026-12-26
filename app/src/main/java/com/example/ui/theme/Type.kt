@@ -8,72 +8,72 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 import com.example.R
 
-val CairoFontFamily = FontFamily(
-    Font(R.font.cairo, FontWeight.Normal),
-    Font(R.font.cairo, FontWeight.Medium),
-    Font(R.font.cairo, FontWeight.SemiBold),
-    Font(R.font.cairo, FontWeight.Bold)
+/**
+ * User-supplied VIP Hala Bold font — gives the exact signature Clark Arabic display look.
+ */
+val VipHalaFontFamily = FontFamily(
+    Font(R.font.vip_hala_bold, FontWeight.Normal),
+    Font(R.font.vip_hala_bold, FontWeight.Medium),
+    Font(R.font.vip_hala_bold, FontWeight.SemiBold),
+    Font(R.font.vip_hala_bold, FontWeight.Bold)
 )
 
-val JetBrainsMonoFontFamily = FontFamily(
-    Font(R.font.jetbrains_mono, FontWeight.Normal),
-    Font(R.font.jetbrains_mono, FontWeight.Medium),
-    Font(R.font.jetbrains_mono, FontWeight.Bold)
-)
+// Keep alias clean so all existing references automatically render with VIP Hala Bold.
+val JetBrainsMonoFontFamily = VipHalaFontFamily
 
 val AppTypography = Typography(
     displaySmall = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = VipHalaFontFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 28.sp,
+        fontSize = 26.sp,
         lineHeight = 36.sp
     ),
     headlineSmall = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = VipHalaFontFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 21.sp,
-        lineHeight = 29.sp
+        lineHeight = 30.sp
     ),
     titleLarge = TextStyle(
-        fontFamily = CairoFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = VipHalaFontFamily,
+        fontWeight = FontWeight.Bold,
         fontSize = 18.sp,
         lineHeight = 26.sp
     ),
     titleMedium = TextStyle(
-        fontFamily = CairoFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = VipHalaFontFamily,
+        fontWeight = FontWeight.Bold,
         fontSize = 15.sp,
         lineHeight = 22.sp
     ),
     bodyLarge = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = VipHalaFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 15.sp,
-        lineHeight = 23.sp
+        fontSize = 14.sp,
+        lineHeight = 22.sp
     ),
     bodyMedium = TextStyle(
-        fontFamily = CairoFontFamily,
+        fontFamily = VipHalaFontFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 13.sp,
-        lineHeight = 20.sp
+        fontSize = 12.sp,
+        lineHeight = 19.sp
     ),
     labelLarge = TextStyle(
-        fontFamily = CairoFontFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 14.sp,
-        lineHeight = 20.sp
+        fontFamily = VipHalaFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 13.sp,
+        lineHeight = 19.sp
     ),
     labelMedium = TextStyle(
-        fontFamily = CairoFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 12.sp,
+        fontFamily = VipHalaFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 11.sp,
         lineHeight = 16.sp
     ),
     labelSmall = TextStyle(
-        fontFamily = CairoFontFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 11.sp,
+        fontFamily = VipHalaFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 10.sp,
         lineHeight = 14.sp
     )
 )

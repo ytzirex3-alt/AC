@@ -106,7 +106,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     )
 
     fun refreshPermissions() {
-        _permissions.value = readPermissions(app)
+        val snapshot = readPermissions(app)
+        _permissions.value = snapshot
+        if (snapshot.overlayGranted && !FloatingOverlayService.isServiceRunning.value) {
+            viewModelScope.launch {
+                val persisted = repository.getSnapshot()
+                if (persisted.overlayServiceEnabled) {
+                    FloatingOverlayService.sendAction(
+                        app,
+                        if (persisted.overlayVisible) FloatingOverlayService.ACTION_START
+                        else FloatingOverlayService.ACTION_HIDE
+                    )
+                }
+            }
+        }
     }
 
     fun selectButton(buttonId: String) {

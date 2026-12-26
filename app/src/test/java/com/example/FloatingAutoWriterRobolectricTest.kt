@@ -210,4 +210,48 @@ class FloatingAutoWriterRobolectricTest {
 
         repo.deleteButton("btn_series_123")
     }
+
+    @Test
+    fun sequenceCursorNeverDropsLastStepOnTransientFailure() {
+        val cursor = com.example.service.SequenceCursor(
+            sequence = listOf("1", "2", "3"),
+            separatorToken = " ",
+            speedUnit = com.example.data.SpeedUnit.WORDS_PER_SEC,
+            runOnce = true
+        )
+
+        val first = cursor.peekNext(1)!!
+        assertEquals("1", first.text)
+        cursor.commit(first)
+
+        val second = cursor.peekNext(1)!!
+        assertEquals(" 2", second.text)
+        cursor.commit(second)
+
+        // Simulate a transient write failure on the LAST step — do NOT commit!
+        val lastAttempt1 = cursor.peekNext(1)!!
+        assertEquals(" 3", lastAttempt1.text)
+        assertEquals(false, cursor.isFinished())
+
+        // Retry MUST return the exact same final step " 3" instead of finishing/dropping it!
+        val lastAttempt2 = cursor.peekNext(1)!!
+        assertEquals(" 3", lastAttempt2.text)
+        cursor.commit(lastAttempt2)
+        assertEquals(true, cursor.isFinished())
+        assertEquals(null, cursor.peekNext(1))
+    }
+
+    @Test
+    fun rollingTailCapsOutputToPreventHeavyWriteLag() {
+        val builder = StringBuilder()
+        val hugeChunk = "A".repeat(com.example.engine.AutoWriterEngine.MAX_DISPLAY_CHARS + 500) + "END"
+        com.example.engine.AutoWriterEngine.appendRollingTail(builder, hugeChunk)
+        assertEquals(com.example.engine.AutoWriterEngine.MAX_DISPLAY_CHARS, builder.length)
+        assertTrue(builder.endsWith("END"))
+
+        com.example.engine.AutoWriterEngine.appendRollingTail(builder, "123")
+        assertEquals(com.example.engine.AutoWriterEngine.MAX_DISPLAY_CHARS, builder.length)
+        assertTrue(builder.endsWith("END123"))
+    }
 }
+

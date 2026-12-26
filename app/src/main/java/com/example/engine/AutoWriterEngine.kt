@@ -18,8 +18,9 @@ import kotlin.math.max
 import kotlin.math.roundToInt
 
 /**
- * Precision coroutine auto-writer engine with real measured throughput (chars/sec)
- * and adaptive batching to stably achieve up to 1,000 chars/sec target rates.
+ * Precision coroutine auto-writer engine with real measured throughput (chars/sec),
+ * exact final-character completion, and a capped rolling UI display buffer so even
+ * 100,000+ character runs stay completely lag-free.
  */
 class AutoWriterEngine(
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
@@ -54,7 +55,7 @@ class AutoWriterEngine(
             .coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
 
         paused = false
-        val buffer = StringBuilder(totalTarget.coerceAtMost(65_536))
+        val displayTail = StringBuilder(totalTarget.coerceAtMost(MAX_DISPLAY_CHARS))
 
         _snapshot.value = AutoWriteSnapshot(
             phase = AutoWritePhase.RUNNING,
@@ -77,17 +78,14 @@ class AutoWriterEngine(
             var sessionPeakCps = 0.0
             var throttled = false
             val sessionStartNanos = nanoTimeProvider()
+            var lastUiEmitNanos = sessionStartNanos
 
-            // Rolling window for crisp live measured CPS
             var windowStartNanos = sessionStartNanos
             var windowChars = 0
             var latestMeasuredCps = 0.0
 
-            // Adaptive tick interval keeps frame updates responsive without starving the CPU.
-            // At 1000 CPS we target ~16ms frames (16 chars/tick average) so real throughput hits 1000 c/s cleanly.
             val frameTickMs = when {
-                clampedSpeed <= 25 -> max(16L, (1000L / clampedSpeed).coerceAtMost(1000L))
-                clampedSpeed <= 120 -> 16L
+                clampedSpeed <= 25 -> max(16L, (1000L / clampedSpeed).coerceAtMost(250L))
                 else -> 16L
             }
 
@@ -149,7 +147,6 @@ class AutoWriterEngine(
                         val deltaSec = deltaNanos / 1_000_000_000.0
                         carryChars += clampedSpeed * deltaSec
 
-                        // Prevent unbounded bursts after OS scheduler stalls while still honoring target throughput
                         val maxBurst = max(1, (clampedSpeed * 0.12).roundToInt().coerceAtLeast(1))
                         if (carryChars > maxBurst * 1.5) {
                             throttled = true
@@ -162,7 +159,7 @@ class AutoWriterEngine(
                         if (emitCount > 0) {
                             carryChars -= emitCount
                             val slice = chunkSource.substring(cursor, cursor + emitCount)
-                            buffer.append(slice)
+                            appendRollingTail(displayTail, slice)
                             cursor += emitCount
                             totalWritten += emitCount
                             windowChars += emitCount
@@ -188,20 +185,24 @@ class AutoWriterEngine(
                                 }
                             }
 
-                            _snapshot.value = AutoWriteSnapshot(
-                                phase = AutoWritePhase.RUNNING,
-                                outputText = buffer.toString(),
-                                writtenChars = totalWritten,
-                                totalTargetChars = totalTarget,
-                                currentRepeat = repeatIndex + 1,
-                                totalRepeats = clampedRepeat,
-                                targetCps = clampedSpeed,
-                                measuredCps = latestMeasuredCps,
-                                peakCps = sessionPeakCps,
-                                elapsedMs = (nowNanos - sessionStartNanos) / 1_000_000L,
-                                nextRepeatInMs = 0L,
-                                throttledToStableMax = throttled
-                            )
+                            val isChunkDone = cursor >= chunkSource.length
+                            if (isChunkDone || nowNanos - lastUiEmitNanos >= UI_EMIT_INTERVAL_NANOS) {
+                                lastUiEmitNanos = nowNanos
+                                _snapshot.value = AutoWriteSnapshot(
+                                    phase = AutoWritePhase.RUNNING,
+                                    outputText = displayTail.toString(),
+                                    writtenChars = totalWritten,
+                                    totalTargetChars = totalTarget,
+                                    currentRepeat = repeatIndex + 1,
+                                    totalRepeats = clampedRepeat,
+                                    targetCps = clampedSpeed,
+                                    measuredCps = latestMeasuredCps,
+                                    peakCps = sessionPeakCps,
+                                    elapsedMs = (nowNanos - sessionStartNanos) / 1_000_000L,
+                                    nextRepeatInMs = 0L,
+                                    throttledToStableMax = throttled
+                                )
+                            }
                         }
                     }
                 }
@@ -216,7 +217,7 @@ class AutoWriterEngine(
 
                 _snapshot.value = AutoWriteSnapshot(
                     phase = AutoWritePhase.COMPLETED,
-                    outputText = buffer.toString(),
+                    outputText = displayTail.toString(),
                     writtenChars = totalWritten,
                     totalTargetChars = totalTarget,
                     currentRepeat = clampedRepeat,
@@ -234,6 +235,8 @@ class AutoWriterEngine(
                 val partialPeak = sessionPeakCps
                 _snapshot.value = _snapshot.value.copy(
                     phase = AutoWritePhase.STOPPED,
+                    outputText = displayTail.toString(),
+                    writtenChars = partialWritten,
                     measuredCps = 0.0,
                     nextRepeatInMs = 0L
                 )
@@ -282,5 +285,23 @@ class AutoWriterEngine(
     fun clearOutput() {
         stopImmediately(recordPartial = false)
         _snapshot.value = AutoWriteSnapshot()
+    }
+
+    companion object {
+        const val MAX_DISPLAY_CHARS = 8_000
+        private const val UI_EMIT_INTERVAL_NANOS = 50_000_000L
+
+        internal fun appendRollingTail(builder: StringBuilder, addition: String) {
+            if (addition.length >= MAX_DISPLAY_CHARS) {
+                builder.setLength(0)
+                builder.append(addition, addition.length - MAX_DISPLAY_CHARS, addition.length)
+                return
+            }
+            val overflow = builder.length + addition.length - MAX_DISPLAY_CHARS
+            if (overflow > 0) {
+                builder.delete(0, overflow)
+            }
+            builder.append(addition)
+        }
     }
 }

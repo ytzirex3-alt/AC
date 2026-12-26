@@ -5,7 +5,6 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
-import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyCharacterMap
@@ -19,6 +18,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.example.FloatingAutoWriterApp
 import com.example.R
+import com.example.data.ButtonWriteMode
 import com.example.data.FloatingButtonProfile
 import com.example.data.SpeedUnit
 import kotlinx.coroutines.CancellationException
@@ -38,23 +38,33 @@ import kotlin.math.max
 /**
  * Key Mapper-style lightweight companion InputMethodService (background keyboard).
  *
- * When selected as the active keyboard, it renders only a minimal dark bar with a 1-tap
- * keyboard switcher (never covers games or chats) and injects text directly through
- * [InputConnection.commitText] with [KeyEvent] fallback—working in apps, WebViews,
- * terminals, and games that block AccessibilityService ACTION_SET_TEXT.
+ * Improvements:
+ * - Uses [SequenceCursor] so transient refusals NEVER drop the last Series step.
+ * - Uses exact deadline scheduling for Series steps so every step executes on time.
+ * - Tracks real input-session lifecycle to avoid routing presses into a dead connection
+ *   after the user taps a text field by mistake and hits Back.
+ * - Zero per-tick View posts/allocations (updates IME bar only on state transitions).
  */
 class AutoWriterInputMethodService : InputMethodService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var activeJob: Job? = null
     private var currentButtonId: String? = null
+    private var currentRunIsSeries: Boolean = false
     private var statusTextView: TextView? = null
+    private var lastBarActive: Boolean? = null
+    private var readyLabel: String = ""
+    private var writingLabel: String = ""
+    private var isInputSessionOpen: Boolean = false
+
     private val keyCharMap: KeyCharacterMap by lazy {
         KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
     }
 
     override fun onCreate() {
         super.onCreate()
+        readyLabel = getString(R.string.ime_bar_ready)
+        writingLabel = getString(R.string.ime_bar_writing)
         instance = this
         _isConnected.value = true
     }
@@ -64,6 +74,7 @@ class AutoWriterInputMethodService : InputMethodService() {
         if (instance === this) {
             instance = null
         }
+        isInputSessionOpen = false
         _isConnected.value = false
         _hasActiveConnection.value = false
         serviceScope.cancel()
@@ -74,18 +85,29 @@ class AutoWriterInputMethodService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
-        _hasActiveConnection.value = currentInputConnection != null
-        updateBarStatus(active = currentButtonId != null)
+        val hasValidInput = attribute != null && attribute.inputType != 0 && currentInputConnection != null
+        isInputSessionOpen = hasValidInput
+        _hasActiveConnection.value = hasValidInput
+        updateBarStatus(active = currentButtonId != null && hasValidInput)
     }
 
     override fun onStartInputView(editorInfo: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(editorInfo, restarting)
-        _hasActiveConnection.value = currentInputConnection != null
-        updateBarStatus(active = currentButtonId != null)
+        val hasValidInput = editorInfo != null && editorInfo.inputType != 0 && currentInputConnection != null
+        isInputSessionOpen = hasValidInput
+        _hasActiveConnection.value = hasValidInput
+        updateBarStatus(active = currentButtonId != null && hasValidInput)
     }
 
     override fun onFinishInput() {
+        isInputSessionOpen = false
         _hasActiveConnection.value = false
+        // Release any stuck hold-mode watcher when the user exits a text field via Back.
+        if (currentButtonId != null && !currentRunIsSeries) {
+            stopTypingNow()
+        } else {
+            updateBarStatus(active = false)
+        }
         super.onFinishInput()
     }
 
@@ -94,31 +116,30 @@ class AutoWriterInputMethodService : InputMethodService() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.parseColor("#171615"))
             setPadding(dp(12), dp(4), dp(12), dp(4))
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 barHeightPx
             )
-            // Top subtle grass-green accent border
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#171615"))
-                setStroke(dp(1), Color.parseColor("#2A641C"))
+                setColor(COLOR_BG_DARK)
+                setStroke(dp(1), COLOR_BORDER_GREEN)
             }
         }
 
         val status = TextView(this).apply {
-            text = getString(R.string.ime_bar_ready)
-            setTextColor(Color.parseColor("#52A535"))
+            text = readyLabel
+            setTextColor(COLOR_READY_GREEN)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
             typeface = Typeface.DEFAULT_BOLD
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
         }
         statusTextView = status
+        lastBarActive = false
 
         val switchBtn = TextView(this).apply {
             text = getString(R.string.ime_bar_switch_kb)
-            setTextColor(Color.parseColor("#F5F3EE"))
+            setTextColor(COLOR_TEXT_PRIMARY)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
@@ -126,8 +147,8 @@ class AutoWriterInputMethodService : InputMethodService() {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(3).toFloat()
-                setColor(Color.parseColor("#262423"))
-                setStroke(dp(1), Color.parseColor("#5C5852"))
+                setColor(COLOR_SURFACE)
+                setStroke(dp(1), COLOR_BORDER_MUTED)
             }
             setOnClickListener {
                 val imm = getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
@@ -137,7 +158,7 @@ class AutoWriterInputMethodService : InputMethodService() {
 
         val hideBtn = TextView(this).apply {
             text = getString(R.string.ime_bar_hide)
-            setTextColor(Color.parseColor("#B8B3AA"))
+            setTextColor(COLOR_TEXT_MUTED)
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
             gravity = Gravity.CENTER
             setPadding(dp(10), dp(6), dp(10), dp(6))
@@ -149,7 +170,7 @@ class AutoWriterInputMethodService : InputMethodService() {
             background = GradientDrawable().apply {
                 shape = GradientDrawable.RECTANGLE
                 cornerRadius = dp(3).toFloat()
-                setColor(Color.parseColor("#262423"))
+                setColor(COLOR_SURFACE)
             }
             setOnClickListener { requestHideSelf(0) }
         }
@@ -168,7 +189,10 @@ class AutoWriterInputMethodService : InputMethodService() {
         }
     }
 
-    fun startContinuousHold(profile: FloatingButtonProfile): Boolean {
+    fun startContinuousHold(
+        profile: FloatingButtonProfile,
+        allowWaiting: Boolean = false
+    ): Boolean {
         stopTypingNow()
 
         val sequence = profile.effectiveSequence()
@@ -178,179 +202,168 @@ class AutoWriterInputMethodService : InputMethodService() {
         }
 
         val initialIc = currentInputConnection
-        currentButtonId = profile.id
-        _activeButtonId.value = profile.id
-        _isHoldMode.value = true
-        _liveMeasuredCps.value = 0.0
-        updateBarStatus(active = initialIc != null)
-
+        val runOnce = profile.writeMode == ButtonWriteMode.SERIES
         val exactSpeed = profile.speedCps.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE)
-        val sepToken = profile.separator.token
         val speedUnit = profile.speedUnit
-        val runOnce = profile.writeMode == com.example.data.ButtonWriteMode.SERIES
-        val rotatingStream = buildString {
-            sequence.forEachIndexed { idx, item ->
-                if (idx > 0 && sepToken.isNotEmpty()) append(sepToken)
-                append(item)
-            }
-            if (!runOnce && sepToken.isNotEmpty()) append(sepToken)
-        }.ifEmpty { sequence.first() }
+        val cursor = SequenceCursor(
+            sequence = sequence,
+            separatorToken = profile.separator.token,
+            speedUnit = speedUnit,
+            runOnce = runOnce
+        )
 
-        var firstUnit = true
-        var seqCursor = 0
-        var charCursor = 0
-        var totalInsertedChars = 0
-        var finishedOnce = false
+        var totalInsertedChars = 0L
 
-        // Fire the very first step/burst synchronously if an InputConnection is already open (zero latency).
-        if (initialIc != null) {
-            val immediateChunk = when (speedUnit) {
-                SpeedUnit.WORDS_PER_SEC -> {
-                    val step = sequence[seqCursor]
-                    seqCursor += 1
-                    if (!runOnce) seqCursor %= sequence.size
-                    firstUnit = false
-                    if (runOnce && seqCursor >= sequence.size) finishedOnce = true
-                    step
+        // Try immediate zero-latency first burst if an active input connection exists.
+        // If it fails immediately and we are NOT in waiting-only mode, let the dispatcher
+        // fall back to AccessibilityService (handles stale connections after hitting Back!).
+        if (initialIc != null && isInputSessionOpen) {
+            val firstCount = when (speedUnit) {
+                SpeedUnit.WORDS_PER_SEC -> 1
+                SpeedUnit.CHARS_PER_SEC -> if (exactSpeed >= 60) (exactSpeed / 60).coerceAtLeast(1) else 1
+            }
+            val firstChunk = cursor.peekNext(firstCount, MAX_CHARS_PER_FRAME)
+            if (firstChunk != null) {
+                val ok = injectViaConnection(initialIc, firstChunk.text) ||
+                    sendTextAsKeyEvents(initialIc, firstChunk.text)
+                if (!ok && !allowWaiting) {
+                    isInputSessionOpen = false
+                    _hasActiveConnection.value = false
+                    return false
                 }
-                SpeedUnit.CHARS_PER_SEC -> {
-                    val firstLen = if (exactSpeed >= 60) {
-                        (exactSpeed / 60).coerceAtLeast(1).coerceAtMost(rotatingStream.length)
-                    } else {
-                        1
-                    }
-                    charCursor = if (runOnce) firstLen else firstLen % rotatingStream.length
-                    if (runOnce && charCursor >= rotatingStream.length) finishedOnce = true
-                    rotatingStream.substring(0, firstLen)
+                if (ok) {
+                    cursor.commit(firstChunk)
+                    totalInsertedChars += firstChunk.text.length
                 }
             }
-            if (injectViaConnection(initialIc, immediateChunk) || sendTextAsKeyEvents(initialIc, immediateChunk)) {
-                totalInsertedChars += immediateChunk.length
-            }
-            if (finishedOnce) {
-                if (profile.pressEnterAfter) {
-                    runCatching { sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
-                }
-                resetActiveState()
-                return true
-            }
+        } else if (!allowWaiting) {
+            return false
         }
+
+        currentButtonId = profile.id
+        currentRunIsSeries = runOnce
+        _activeButtonId.value = profile.id
+        _isHoldMode.value = !runOnce
+        _liveMeasuredCps.value = 0.0
+        updateBarStatus(active = initialIc != null && isInputSessionOpen)
+
+        val stepIntervalNanos = (1_000_000_000.0 / exactSpeed.toDouble()).toLong().coerceAtLeast(500_000L)
 
         activeJob = serviceScope.launch {
             var activeTypingNanos = 0L
             var peakCps = 0.0
             var carry = 0.0
             var lastTickNanos = System.nanoTime()
+            var lastCpsEmitNanos = lastTickNanos
+            var consecutiveFailures = 0
+            var nextStepDeadlineNanos = lastTickNanos + stepIntervalNanos
 
             try {
-                val frameTickMs = when {
-                    speedUnit == SpeedUnit.WORDS_PER_SEC && exactSpeed <= 20 ->
-                        max(16L, (1000L / exactSpeed).coerceAtMost(1000L))
-                    speedUnit == SpeedUnit.CHARS_PER_SEC && exactSpeed <= 25 ->
-                        max(16L, (1000L / exactSpeed).coerceAtMost(1000L))
-                    else -> 16L
+                // Single-step Series already fired synchronously above: just send Enter if requested and record stats.
+                if (runOnce && cursor.isFinished()) {
+                    if (profile.pressEnterAfter && currentInputConnection != null) {
+                        delay(ENTER_SETTLE_DELAY_MS)
+                        runCatching { sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
+                    }
+                    return@launch
                 }
 
-                while (isActive) {
-                    delay(frameTickMs)
-                    if (!isActive) break
+                while (isActive && !cursor.isFinished()) {
+                    val waitMs = if (runOnce && speedUnit == SpeedUnit.WORDS_PER_SEC) {
+                        val remainingNanos = nextStepDeadlineNanos - System.nanoTime()
+                        if (remainingNanos > 0L) (remainingNanos / 1_000_000L).coerceIn(1L, 1000L) else 1L
+                    } else {
+                        when {
+                            speedUnit == SpeedUnit.WORDS_PER_SEC && exactSpeed <= 20 ->
+                                max(16L, (1000L / exactSpeed).coerceAtMost(250L))
+                            speedUnit == SpeedUnit.CHARS_PER_SEC && exactSpeed <= 25 ->
+                                max(16L, (1000L / exactSpeed).coerceAtMost(250L))
+                            else -> 16L
+                        }
+                    }
+
+                    delay(waitMs)
+                    if (!isActive || cursor.isFinished()) break
 
                     val ic = currentInputConnection
                     if (ic == null) {
-                        // Keep armed while the finger stays down; fires immediately when an input channel opens.
+                        consecutiveFailures += 1
+                        if (runOnce && consecutiveFailures >= MAX_SERIES_WAIT_TICKS) {
+                            break
+                        }
                         lastTickNanos = System.nanoTime()
                         updateBarStatus(active = false)
                         continue
                     }
+
                     updateBarStatus(active = true)
                     val nowNanos = System.nanoTime()
-                    val deltaNanos = (nowNanos - lastTickNanos).coerceAtLeast(1_000_000L)
-                    lastTickNanos = nowNanos
-                    activeTypingNanos += deltaNanos
 
-                    carry += exactSpeed * (deltaNanos / 1_000_000_000.0)
-                    val emitCount = carry.toInt()
-                    if (emitCount <= 0) continue
-                    carry -= emitCount
-
-                    val batch = StringBuilder()
-                    when (speedUnit) {
-                        SpeedUnit.WORDS_PER_SEC -> {
-                            val safeWords = emitCount.coerceAtMost(MAX_WORDS_PER_FRAME)
-                            repeat(safeWords) {
-                                if (runOnce && seqCursor >= sequence.size) return@repeat
-                                if (!firstUnit && sepToken.isNotEmpty()) {
-                                    batch.append(sepToken)
-                                }
-                                firstUnit = false
-                                batch.append(sequence[seqCursor])
-                                seqCursor += 1
-                                if (!runOnce) {
-                                    seqCursor %= sequence.size
-                                }
-                            }
-                        }
-
-                        SpeedUnit.CHARS_PER_SEC -> {
-                            val maxCount = if (runOnce) {
-                                (rotatingStream.length - charCursor).coerceAtLeast(0).coerceAtMost(MAX_CHARS_PER_FRAME)
-                            } else {
-                                MAX_CHARS_PER_FRAME
-                            }
-                            val safeChars = emitCount.coerceAtMost(maxCount)
-                            repeat(safeChars) {
-                                batch.append(rotatingStream[charCursor])
-                                charCursor += 1
-                                if (!runOnce) {
-                                    charCursor %= rotatingStream.length
-                                }
-                            }
-                        }
+                    val emitCount = if (runOnce && speedUnit == SpeedUnit.WORDS_PER_SEC) {
+                        if (nowNanos < nextStepDeadlineNanos) continue
+                        1
+                    } else {
+                        val deltaNanos = (nowNanos - lastTickNanos).coerceAtLeast(1_000_000L)
+                        lastTickNanos = nowNanos
+                        activeTypingNanos += deltaNanos
+                        carry += exactSpeed * (deltaNanos / 1_000_000_000.0)
+                        val ready = carry.toInt()
+                        if (ready <= 0) continue
+                        ready
                     }
 
-                    if (batch.isEmpty()) {
-                        if (runOnce && ((speedUnit == SpeedUnit.WORDS_PER_SEC && seqCursor >= sequence.size) ||
-                                (speedUnit == SpeedUnit.CHARS_PER_SEC && charCursor >= rotatingStream.length))
-                        ) {
+                    val cappedCount = when (speedUnit) {
+                        SpeedUnit.WORDS_PER_SEC -> emitCount.coerceAtMost(MAX_WORDS_PER_FRAME)
+                        SpeedUnit.CHARS_PER_SEC -> emitCount.coerceAtMost(MAX_CHARS_PER_FRAME)
+                    }
+
+                    val pending = cursor.peekNext(cappedCount, MAX_CHARS_PER_FRAME) ?: break
+                    val ok = injectViaConnection(ic, pending.text) || sendTextAsKeyEvents(ic, pending.text)
+                    if (!ok) {
+                        consecutiveFailures += 1
+                        // Do NOT commit cursor so the exact failed step (including the LAST step) is retried.
+                        if (runOnce && consecutiveFailures >= MAX_SERIES_RETRIES) {
                             break
                         }
                         continue
                     }
-                    val chunk = batch.toString()
-                    val ok = injectViaConnection(ic, chunk) || sendTextAsKeyEvents(ic, chunk)
-                    if (!ok) {
-                        // Don't terminate the hold loop permanently; keep retrying if the app briefly rejects input.
-                        continue
+
+                    consecutiveFailures = 0
+                    cursor.commit(pending)
+                    totalInsertedChars += pending.text.length
+
+                    if (runOnce && speedUnit == SpeedUnit.WORDS_PER_SEC) {
+                        activeTypingNanos += stepIntervalNanos
+                        nextStepDeadlineNanos = System.nanoTime() + stepIntervalNanos
+                    } else {
+                        carry = (carry - emitCount).coerceAtLeast(0.0)
                     }
 
-                    totalInsertedChars += chunk.length
-                    val seconds = activeTypingNanos / 1_000_000_000.0
-                    if (seconds > 0.01) {
-                        val measured = totalInsertedChars / seconds
-                        _liveMeasuredCps.value = measured
-                        if (measured > peakCps) peakCps = measured
+                    if (nowNanos - lastCpsEmitNanos >= CPS_EMIT_INTERVAL_NANOS) {
+                        lastCpsEmitNanos = nowNanos
+                        val seconds = activeTypingNanos / 1_000_000_000.0
+                        if (seconds > 0.01) {
+                            val measured = totalInsertedChars / seconds
+                            _liveMeasuredCps.value = measured
+                            if (measured > peakCps) peakCps = measured
+                        }
                     }
+                }
 
-                    if (runOnce && ((speedUnit == SpeedUnit.WORDS_PER_SEC && seqCursor >= sequence.size) ||
-                            (speedUnit == SpeedUnit.CHARS_PER_SEC && charCursor >= rotatingStream.length))
-                    ) {
-                        break
-                    }
+                if (profile.pressEnterAfter && currentInputConnection != null && totalInsertedChars > 0L) {
+                    delay(ENTER_SETTLE_DELAY_MS)
+                    runCatching { sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
                 }
             } catch (_: CancellationException) {
-                // Expected immediately on finger release.
+                // Expected on release or explicit stop.
             } finally {
-                if (profile.pressEnterAfter && currentInputConnection != null) {
-                    runCatching {
-                        sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER)
-                    }
-                }
-                if (totalInsertedChars > 0) {
+                if (totalInsertedChars > 0L) {
                     val app = application as? FloatingAutoWriterApp
-                    app?.container?.settingsRepository?.recordWriteSession(
-                        totalInsertedChars.toLong(),
-                        peakCps
-                    )
+                    val finalChars = totalInsertedChars
+                    val finalPeak = peakCps
+                    serviceScope.launch(Dispatchers.IO) {
+                        app?.container?.settingsRepository?.recordWriteSession(finalChars, finalPeak)
+                    }
                 }
                 resetActiveState()
             }
@@ -370,15 +383,15 @@ class AutoWriterInputMethodService : InputMethodService() {
 
     private fun resetActiveState() {
         currentButtonId = null
-        _activeButtonId.value = null
-        _isHoldMode.value = false
-        _liveMeasuredCps.value = 0.0
+        currentRunIsSeries = false
+        if (_activeButtonId.value != null) _activeButtonId.value = null
+        if (_isHoldMode.value) _isHoldMode.value = false
+        if (_liveMeasuredCps.value != 0.0) _liveMeasuredCps.value = 0.0
         updateBarStatus(active = false)
     }
 
     private fun injectViaConnection(ic: InputConnection, text: String): Boolean {
         return try {
-            // Send commitText directly without beginBatchEdit(), which some WebView/game bridges mishandle.
             ic.commitText(text, 1)
         } catch (_: Exception) {
             false
@@ -411,13 +424,12 @@ class AutoWriterInputMethodService : InputMethodService() {
     }
 
     private fun updateBarStatus(active: Boolean) {
-        statusTextView?.post {
-            statusTextView?.text = getString(
-                if (active) R.string.ime_bar_writing else R.string.ime_bar_ready
-            )
-            statusTextView?.setTextColor(
-                Color.parseColor(if (active) "#E6A71B" else "#52A535")
-            )
+        if (lastBarActive == active) return
+        lastBarActive = active
+        val tv = statusTextView ?: return
+        tv.post {
+            tv.text = if (active) writingLabel else readyLabel
+            tv.setTextColor(if (active) COLOR_WRITING_GOLD else COLOR_READY_GREEN)
         }
     }
 
@@ -429,8 +441,21 @@ class AutoWriterInputMethodService : InputMethodService() {
         ).toInt()
 
     companion object {
-        private const val MAX_WORDS_PER_FRAME = 150
-        private const val MAX_CHARS_PER_FRAME = 1500
+        private const val MAX_WORDS_PER_FRAME = 100
+        private const val MAX_CHARS_PER_FRAME = 1000
+        private const val MAX_SERIES_RETRIES = 24
+        private const val MAX_SERIES_WAIT_TICKS = 35
+        private const val ENTER_SETTLE_DELAY_MS = 22L
+        private const val CPS_EMIT_INTERVAL_NANOS = 120_000_000L
+
+        private val COLOR_BG_DARK = Color.parseColor("#171615")
+        private val COLOR_SURFACE = Color.parseColor("#262423")
+        private val COLOR_BORDER_GREEN = Color.parseColor("#2A641C")
+        private val COLOR_BORDER_MUTED = Color.parseColor("#5C5852")
+        private val COLOR_READY_GREEN = Color.parseColor("#52A535")
+        private val COLOR_WRITING_GOLD = Color.parseColor("#E6A71B")
+        private val COLOR_TEXT_PRIMARY = Color.parseColor("#F5F3EE")
+        private val COLOR_TEXT_MUTED = Color.parseColor("#B8B3AA")
 
         @Volatile
         private var instance: AutoWriterInputMethodService? = null
@@ -450,11 +475,17 @@ class AutoWriterInputMethodService : InputMethodService() {
         private val _liveMeasuredCps = MutableStateFlow(0.0)
         val liveMeasuredCps: StateFlow<Double> = _liveMeasuredCps.asStateFlow()
 
-        fun hasLiveInputConnection(): Boolean = instance?.currentInputConnection != null
-
-        fun triggerContinuousHold(profile: FloatingButtonProfile): Boolean {
+        fun hasLiveInputConnection(): Boolean {
             val ime = instance ?: return false
-            return ime.startContinuousHold(profile)
+            return ime.isInputSessionOpen && ime.currentInputConnection != null
+        }
+
+        fun triggerContinuousHold(
+            profile: FloatingButtonProfile,
+            allowWaiting: Boolean = false
+        ): Boolean {
+            val ime = instance ?: return false
+            return ime.startContinuousHold(profile, allowWaiting)
         }
 
         fun stopAll(onlyButtonId: String? = null) {

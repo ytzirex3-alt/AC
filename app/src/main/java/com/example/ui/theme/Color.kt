@@ -2,44 +2,56 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Minecraft.net News / Launcher Dark Basalt Palette
-val BlockBg = Color(0xFF171615)
-val BlockSurface = Color(0xFF262423)
-val BlockSurfaceElevated = Color(0xFF312E2C)
-val BlockSurfaceWell = Color(0xFF121110)
-val BlockBorder = Color(0xFF3D3936)
-val BlockBorderBright = Color(0xFF56514C)
+// Clark Pixel-Art Light Theme (matching user's Clark Admin screenshot)
+val ClarkBgLight = Color(0xFFF3F6FC)
+val ClarkSurfaceLight = Color(0xFFFFFFFF)
+val ClarkSurfaceSoftLight = Color(0xFFEDF2FC)
+val ClarkBorderLight = Color(0xFFC9D5EE)
+val ClarkBorderStrongLight = Color(0xFF9EB4E4)
+val ClarkTextPrimaryLight = Color(0xFF141824)
+val ClarkTextSecondaryLight = Color(0xFF4B5670)
 
-// Signature Grass / Creeper Green (Primary Action)
-val GrassPrimary = Color(0xFF52A535)
-val GrassHighlight = Color(0xFF72C94E)
-val GrassShadow = Color(0xFF2A641C)
-val GrassContainer = Color(0xFF1D3518)
-val OnGrassContainer = Color(0xFFB9F29E)
+// Clark Pixel-Art Vibrant Brand & KPI Block Palette
+val ClarkCobalt = Color(0xFF2546E0)
+val ClarkCobaltHighlight = Color(0xFF4B6AF5)
+val ClarkCobaltShadow = Color(0xFF172FA6)
+val ClarkCobaltSoft = Color(0xFFDCE5FF)
+val ClarkOnCobaltSoft = Color(0xFF172FA6)
 
-// News Gold & Diamond Telemetry Accents
-val GoldAccent = Color(0xFFE6A71B)
-val GoldContainer = Color(0xFF382909)
-val OnGoldContainer = Color(0xFFFDE08E)
+val ClarkMint = Color(0xFF60E2A3)
+val ClarkMintShadow = Color(0xFF2FB173)
+val ClarkMintInk = Color(0xFF0A3D25)
 
-val DiamondCyan = Color(0xFF32C5E9)
-val DiamondContainer = Color(0xFF10313A)
-val OnDiamondContainer = Color(0xFF9BEAFF)
+val ClarkBlue = Color(0xFF6382FA)
+val ClarkBlueShadow = Color(0xFF3954C9)
+val ClarkBlueInk = Color(0xFF0B1C54)
 
-val RedstoneError = Color(0xFFD63939)
-val RedstoneContainer = Color(0xFF3E1515)
-val OnRedstoneContainer = Color(0xFFFFB5B5)
+val ClarkYellow = Color(0xFFFACC43)
+val ClarkYellowShadow = Color(0xFFC99714)
+val ClarkYellowInk = Color(0xFF3B2800)
 
-// Text Colors (Dark)
-val BoneTextPrimary = Color(0xFFF5F3EE)
-val AshTextSecondary = Color(0xFFB8B3AA)
-val StoneTextMuted = Color(0xFF837D75)
+val ClarkCoral = Color(0xFFF87373)
+val ClarkCoralShadow = Color(0xFFCC4242)
+val ClarkCoralInk = Color(0xFF4A0D0D)
 
-// Light Daylight Variant
-val DayBg = Color(0xFFECEAE4)
-val DaySurface = Color(0xFFFFFFFF)
-val DaySurfaceElevated = Color(0xFFE2DFD7)
-val DayBorder = Color(0xFFC7C2B8)
-val DayGreenPrimary = Color(0xFF3C8527)
-val DayTextPrimary = Color(0xFF1D1B18)
-val DayTextSecondary = Color(0xFF565047)
+val ClarkOrange = Color(0xFFFBB064)
+val ClarkOrangeShadow = Color(0xFFD18130)
+val ClarkOrangeInk = Color(0xFF431E00)
+
+val ClarkPurple = Color(0xFFC084FC)
+val ClarkPurpleShadow = Color(0xFF8F50CC)
+val ClarkPurpleInk = Color(0xFF2E0B52)
+
+// Clark Pixel-Art Dark Theme Option
+val ClarkBgDark = Color(0xFF111524)
+val ClarkSurfaceDark = Color(0xFF1B2238)
+val ClarkSurfaceSoftDark = Color(0xFF242D48)
+val ClarkBorderDark = Color(0xFF33406A)
+val ClarkBorderStrongDark = Color(0xFF4A5C94)
+val ClarkTextPrimaryDark = Color(0xFFF3F6FF)
+val ClarkTextSecondaryDark = Color(0xFFAEB9D4)
+
+// Compatibility aliases used across existing components
+val GrassPrimary = ClarkCobalt
+val GrassHighlight = ClarkCobaltHighlight
+val GrassShadow = ClarkCobaltShadow

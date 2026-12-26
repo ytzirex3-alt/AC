@@ -50,7 +50,7 @@ class SettingsRepository(private val context: Context) {
             buttons = buttons,
             selectedButtonId = selectedId,
             restoreOnBoot = prefs[Keys.RESTORE_ON_BOOT] ?: true,
-            darkMode = prefs[Keys.DARK_MODE] ?: true,
+            darkMode = prefs[Keys.DARK_MODE] ?: false,
             overlayServiceEnabled = prefs[Keys.OVERLAY_ENABLED] ?: false,
             overlayVisible = prefs[Keys.OVERLAY_VISIBLE] ?: true,
             totalCharsWritten = prefs[Keys.TOTAL_CHARS] ?: 0L,

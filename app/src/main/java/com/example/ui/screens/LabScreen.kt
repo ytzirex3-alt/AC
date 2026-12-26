@@ -1,8 +1,8 @@
 package com.example.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -28,16 +26,10 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.Info
-import androidx.compose.material.icons.outlined.KeyboardHide
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,17 +39,35 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.data.AutoWritePhase
+import com.example.data.ButtonWriteMode
+import com.example.engine.AutoWriterEngine
 import com.example.ui.MainUiState
+import com.example.ui.components.BlockActionButton
 import com.example.ui.components.ObsidianCard
+import com.example.ui.components.PixelNotchShape
+import com.example.ui.components.PixelSectionHeader
 import com.example.ui.components.SpeedGauge
 import com.example.ui.components.StatusPill
 import com.example.ui.components.formatCps
-import com.example.ui.theme.JetBrainsMonoFontFamily
+import com.example.ui.theme.ClarkBlue
+import com.example.ui.theme.ClarkBlueInk
+import com.example.ui.theme.ClarkBlueShadow
+import com.example.ui.theme.ClarkCobalt
+import com.example.ui.theme.ClarkCobaltShadow
+import com.example.ui.theme.ClarkCoral
+import com.example.ui.theme.ClarkCoralInk
+import com.example.ui.theme.ClarkCoralShadow
+import com.example.ui.theme.ClarkMint
+import com.example.ui.theme.ClarkMintInk
+import com.example.ui.theme.ClarkMintShadow
+import com.example.ui.theme.ClarkYellow
+import com.example.ui.theme.ClarkYellowInk
+import com.example.ui.theme.ClarkYellowShadow
 
 @Composable
 fun LabScreen(
@@ -75,9 +85,9 @@ fun LabScreen(
     val selectedButton = settings.selectedButton()
     val outputScroll = rememberScrollState()
 
-    LaunchedEffect(snapshot.outputText.length) {
+    LaunchedEffect(snapshot.writtenChars) {
         if (snapshot.phase == AutoWritePhase.RUNNING) {
-            outputScroll.animateScrollTo(outputScroll.maxValue)
+            outputScroll.scrollTo(outputScroll.maxValue)
         }
     }
 
@@ -90,33 +100,33 @@ fun LabScreen(
         )
         AutoWritePhase.RUNNING -> LabStatusVisual(
             stringResource(R.string.status_running),
-            MaterialTheme.colorScheme.secondary,
-            MaterialTheme.colorScheme.secondaryContainer,
-            MaterialTheme.colorScheme.onSecondaryContainer
+            ClarkMintShadow,
+            ClarkMint,
+            ClarkMintInk
         )
         AutoWritePhase.PAUSED -> LabStatusVisual(
             stringResource(R.string.status_paused),
-            MaterialTheme.colorScheme.tertiary,
-            MaterialTheme.colorScheme.tertiaryContainer,
-            MaterialTheme.colorScheme.onTertiaryContainer
+            ClarkYellowShadow,
+            ClarkYellow,
+            ClarkYellowInk
         )
         AutoWritePhase.INTERVAL_WAIT -> LabStatusVisual(
             stringResource(R.string.status_waiting_interval),
-            MaterialTheme.colorScheme.primary,
-            MaterialTheme.colorScheme.primaryContainer,
-            MaterialTheme.colorScheme.onPrimaryContainer
+            ClarkBlueShadow,
+            ClarkBlue,
+            ClarkBlueInk
         )
         AutoWritePhase.COMPLETED -> LabStatusVisual(
             stringResource(R.string.status_completed),
-            MaterialTheme.colorScheme.secondary,
-            MaterialTheme.colorScheme.secondaryContainer,
-            MaterialTheme.colorScheme.onSecondaryContainer
+            ClarkMintShadow,
+            ClarkMint,
+            ClarkMintInk
         )
         AutoWritePhase.STOPPED -> LabStatusVisual(
             stringResource(R.string.status_stopped_user),
-            MaterialTheme.colorScheme.error,
-            MaterialTheme.colorScheme.errorContainer,
-            MaterialTheme.colorScheme.onErrorContainer
+            ClarkCoralShadow,
+            ClarkCoral,
+            ClarkCoralInk
         )
     }
 
@@ -131,24 +141,11 @@ fun LabScreen(
                 .fillMaxSize()
                 .widthIn(max = 680.dp)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 14.dp),
+                .padding(horizontal = 16.dp, vertical = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Outlined.KeyboardHide,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = stringResource(R.string.lab_title),
-                        style = MaterialTheme.typography.headlineSmall
-                    )
-                }
+                PixelSectionHeader(title = stringResource(R.string.lab_title))
                 Text(
                     text = stringResource(R.string.lab_subtitle),
                     style = MaterialTheme.typography.bodyMedium,
@@ -156,7 +153,7 @@ fun LabScreen(
                 )
             }
 
-            // Button selector chips
+            // Button selector pixel chips
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -165,26 +162,44 @@ fun LabScreen(
             ) {
                 settings.buttons.forEach { btn ->
                     val accent = Color(btn.colorHex)
-                    FilterChip(
-                        selected = btn.id == selectedButton.id,
-                        onClick = { onSelectButton(btn.id) },
-                        leadingIcon = {
+                    val selected = btn.id == selectedButton.id
+                    Box(
+                        modifier = Modifier
+                            .height(48.dp)
+                            .clip(PixelNotchShape(3.dp))
+                            .background(if (selected) ClarkCobaltShadow else MaterialTheme.colorScheme.outline)
+                            .clickable(role = Role.Button) { onSelectButton(btn.id) }
+                            .padding(start = 1.5.dp, end = 1.5.dp, top = 1.5.dp, bottom = 3.dp)
+                            .testTag("lab_select_btn_${btn.id}")
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .height(43.dp)
+                                .clip(PixelNotchShape(2.dp))
+                                .background(if (selected) ClarkCobalt else MaterialTheme.colorScheme.surface)
+                                .padding(horizontal = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
                             Box(
                                 modifier = Modifier
                                     .size(10.dp)
-                                    .clip(CircleShape)
-                                    .background(accent)
+                                    .background(if (selected) Color.White else accent)
                             )
-                        },
-                        label = {
                             Text(
-                                text = "${btn.displayBadge()} • ${btn.speedBadge()}",
-                                fontFamily = JetBrainsMonoFontFamily,
-                                fontSize = 12.sp
+                                text = "${btn.displayBadge()} • ${
+                                    stringResource(
+                                        if (btn.writeMode == ButtonWriteMode.SERIES) R.string.mode_series
+                                        else R.string.mode_single
+                                    )
+                                }",
+                                style = MaterialTheme.typography.labelLarge,
+                                color = if (selected) Color.White else MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                softWrap = false
                             )
-                        },
-                        modifier = Modifier.testTag("lab_select_btn_${btn.id}")
-                    )
+                        }
+                    }
                 }
             }
 
@@ -202,11 +217,10 @@ fun LabScreen(
                         contentColor = phaseFg
                     )
                     Text(
-                        text = "${snapshot.currentRepeat}/${if (snapshot.isActive || snapshot.phase == AutoWritePhase.COMPLETED) snapshot.totalRepeats else selectedButton.repeatCount}",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 13.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = "${snapshot.writtenChars} / ${if (snapshot.totalTargetChars > 0) snapshot.totalTargetChars else selectedButton.estimatedTotalChars()}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                 }
 
@@ -224,65 +238,60 @@ fun LabScreen(
                     )
                 }
 
-                Spacer(modifier = Modifier.height(8.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 LinearProgressIndicator(
                     progress = { snapshot.progress },
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(8.dp)
-                        .clip(RoundedCornerShape(50)),
-                    color = MaterialTheme.colorScheme.primary,
+                        .height(10.dp),
+                    color = ClarkCobalt,
                     trackColor = MaterialTheme.colorScheme.outline
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Text(
-                        text = "${snapshot.writtenChars} / ${if (snapshot.totalTargetChars > 0) snapshot.totalTargetChars else selectedButton.estimatedTotalChars()}",
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        text = selectedButton.speedBadge(),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
                     )
                     Text(
-                        text = if (snapshot.phase == AutoWritePhase.INTERVAL_WAIT) {
-                            "${snapshot.nextRepeatInMs} ms"
-                        } else {
-                            "Peak: ${formatCps(snapshot.peakCps)} c/s • ${snapshot.elapsedMs} ms"
-                        },
-                        fontFamily = JetBrainsMonoFontFamily,
-                        fontSize = 12.sp,
-                        color = MaterialTheme.colorScheme.primary
+                        text = "Peak: ${formatCps(snapshot.peakCps)} • ${snapshot.elapsedMs} ms",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ClarkCobalt,
+                        maxLines = 1
                     )
                 }
 
                 AnimatedVisibility(visible = snapshot.throttledToStableMax) {
-                    Surface(
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 10.dp),
-                        shape = RoundedCornerShape(12.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer
+                            .padding(top = 10.dp)
+                            .clip(PixelNotchShape(2.dp))
+                            .background(ClarkYellow)
+                            .padding(10.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Outlined.Info,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                tint = ClarkYellowInk,
                                 modifier = Modifier.size(18.dp)
                             )
                             Text(
                                 text = stringResource(R.string.speed_throttled_note),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                                color = ClarkYellowInk
                             )
                         }
                     }
@@ -296,91 +305,105 @@ fun LabScreen(
             ) {
                 when (snapshot.phase) {
                     AutoWritePhase.RUNNING, AutoWritePhase.INTERVAL_WAIT -> {
-                        FilledTonalButton(
+                        BlockActionButton(
                             onClick = onPause,
+                            baseColor = ClarkYellow,
+                            topHighlight = Color(0xFFFDE07B),
+                            bottomShadow = ClarkYellowShadow,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(50.dp)
-                                .testTag("pause_writing_button"),
-                            shape = RoundedCornerShape(14.dp)
+                                .testTag("pause_writing_button")
                         ) {
-                            Icon(Icons.Filled.Pause, contentDescription = null)
+                            Icon(Icons.Filled.Pause, contentDescription = null, tint = ClarkYellowInk)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.btn_pause_writing))
+                            Text(
+                                stringResource(R.string.btn_pause_writing),
+                                color = ClarkYellowInk,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
                         }
-                        Button(
+                        BlockActionButton(
                             onClick = onStopImmediately,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError
-                            ),
+                            baseColor = ClarkCoral,
+                            topHighlight = Color(0xFFFB9292),
+                            bottomShadow = ClarkCoralShadow,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(50.dp)
-                                .testTag("stop_writing_button"),
-                            shape = RoundedCornerShape(14.dp)
+                                .testTag("stop_writing_button")
                         ) {
-                            Icon(Icons.Filled.Stop, contentDescription = null)
+                            Icon(Icons.Filled.Stop, contentDescription = null, tint = Color.White)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.btn_stop_now))
+                            Text(
+                                stringResource(R.string.btn_stop_now),
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
                         }
                     }
 
                     AutoWritePhase.PAUSED -> {
-                        Button(
+                        BlockActionButton(
                             onClick = onResume,
+                            baseColor = ClarkMint,
+                            topHighlight = Color(0xFF86EBB9),
+                            bottomShadow = ClarkMintShadow,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(50.dp)
-                                .testTag("resume_writing_button"),
-                            shape = RoundedCornerShape(14.dp)
+                                .testTag("resume_writing_button")
                         ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = ClarkMintInk)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.btn_resume_writing))
+                            Text(
+                                stringResource(R.string.btn_resume_writing),
+                                color = ClarkMintInk,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
                         }
-                        Button(
+                        BlockActionButton(
                             onClick = onStopImmediately,
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = MaterialTheme.colorScheme.error,
-                                contentColor = MaterialTheme.colorScheme.onError
-                            ),
+                            baseColor = ClarkCoral,
+                            topHighlight = Color(0xFFFB9292),
+                            bottomShadow = ClarkCoralShadow,
                             modifier = Modifier
                                 .weight(1f)
-                                .height(50.dp)
-                                .testTag("stop_writing_button"),
-                            shape = RoundedCornerShape(14.dp)
+                                .testTag("stop_writing_button")
                         ) {
-                            Icon(Icons.Filled.Stop, contentDescription = null)
+                            Icon(Icons.Filled.Stop, contentDescription = null, tint = Color.White)
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(stringResource(R.string.btn_stop_now))
+                            Text(
+                                stringResource(R.string.btn_stop_now),
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
+                            )
                         }
                     }
 
                     else -> {
-                        Button(
+                        BlockActionButton(
                             onClick = onStart,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .height(52.dp)
-                                .testTag("start_writing_button"),
-                            shape = RoundedCornerShape(14.dp)
+                                .testTag("start_writing_button")
                         ) {
-                            Icon(Icons.Filled.PlayArrow, contentDescription = null)
+                            Icon(Icons.Filled.PlayArrow, contentDescription = null, tint = Color.White)
                             Spacer(modifier = Modifier.width(8.dp))
                             Text(
                                 text = stringResource(R.string.btn_start_writing),
-                                style = MaterialTheme.typography.labelLarge
+                                color = Color.White,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1
                             )
                         }
                     }
                 }
             }
 
-            // Live Keyboard-Free Field
-            ObsidianCard(
-                containerColor = MaterialTheme.colorScheme.surfaceContainerLowest
-            ) {
+            // Live Output Card
+            ObsidianCard {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -388,8 +411,8 @@ fun LabScreen(
                 ) {
                     Text(
                         text = "${stringResource(R.string.selected_button_label)} ${selectedButton.displayBadge()}",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface
                     )
                     IconButton(
                         onClick = onClearOutput,
@@ -398,42 +421,50 @@ fun LabScreen(
                         Icon(
                             imageVector = Icons.Filled.DeleteSweep,
                             contentDescription = stringResource(R.string.cd_clear_output),
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            tint = ClarkCoralShadow
                         )
                     }
                 }
 
-                Spacer(modifier = Modifier.height(6.dp))
+                if (snapshot.writtenChars > AutoWriterEngine.MAX_DISPLAY_CHARS) {
+                    Text(
+                        text = stringResource(R.string.lab_tail_note),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = ClarkYellowShadow,
+                        modifier = Modifier.padding(bottom = 6.dp)
+                    )
+                }
 
-                Surface(
+                val borderCol = if (snapshot.phase == AutoWritePhase.RUNNING) {
+                    Color(selectedButton.colorHex)
+                } else {
+                    MaterialTheme.colorScheme.outline
+                }
+                Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(min = 180.dp, max = 300.dp),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.background,
-                    border = BorderStroke(
-                        1.dp,
-                        if (snapshot.phase == AutoWritePhase.RUNNING) {
-                            Color(selectedButton.colorHex)
-                        } else {
-                            MaterialTheme.colorScheme.outline
-                        }
-                    )
+                        .heightIn(min = 160.dp, max = 260.dp)
+                        .clip(PixelNotchShape(3.dp))
+                        .background(borderCol)
+                        .padding(2.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .heightIn(min = 156.dp, max = 256.dp)
+                            .clip(PixelNotchShape(2.dp))
+                            .background(MaterialTheme.colorScheme.background)
                             .verticalScroll(outputScroll)
                             .padding(14.dp)
                             .testTag("lab_output_field")
                     ) {
                         if (snapshot.outputText.isEmpty()) {
                             Text(
-                                text = selectedButton.text.ifEmpty {
+                                text = selectedButton.summaryPreview().ifEmpty {
                                     stringResource(R.string.hint_target_text)
                                 },
                                 style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.5f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
                             )
                         } else {
                             SelectionContainer {

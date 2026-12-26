@@ -79,7 +79,9 @@ class FloatingOverlayService : Service() {
         var dragStartParamX: Int = 0,
         var dragStartParamY: Int = 0,
         var saveView: TextView? = null,
-        var saveParams: WindowManager.LayoutParams? = null
+        var saveParams: WindowManager.LayoutParams? = null,
+        var lastStyleKey: String = "",
+        var attachUptimeMs: Long = 0L
     )
 
     private val overlays = linkedMapOf<String, OverlayEntry>()
@@ -87,6 +89,7 @@ class FloatingOverlayService : Service() {
     private var isButtonsVisible: Boolean = true
     private var activeTypingId: String? = null
     private var isHoldTyping: Boolean = false
+    private var lastNotifState: Pair<Boolean, Int>? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -180,7 +183,7 @@ class FloatingOverlayService : Service() {
                 AutoWriterDispatcher.isHoldMode
             ) { settings, typingId, holdMode ->
                 Triple(settings, typingId, holdMode)
-            }.collectLatest { (settings, typingId, holdMode) ->
+            }.collect { (settings, typingId, holdMode) ->
                 latestSettings = settings
                 activeTypingId = typingId
                 isHoldTyping = holdMode
@@ -188,11 +191,11 @@ class FloatingOverlayService : Service() {
 
                 if (!canDrawOverlay()) {
                     stopSelfSafely()
-                    return@collectLatest
+                    return@collect
                 }
 
                 syncOverlays(settings.buttons, typingId)
-                updateNotification()
+                updateNotificationIfNeeded()
             }
         }
     }
@@ -218,14 +221,24 @@ class FloatingOverlayService : Service() {
         enabledButtons.forEach { profile ->
             val existing = overlays[profile.id]
             val isTyping = typingId == profile.id && existing?.isMoveMode != true
-            if (existing == null) {
+            val isLikelyDetached = existing != null &&
+                !existing.root.isAttachedToWindow &&
+                (SystemClock.uptimeMillis() - existing.attachUptimeMs) > 500L
+            if (existing == null || isLikelyDetached) {
+                if (existing != null) {
+                    detachSavePill(existing)
+                    runCatching { windowManager.removeView(existing.root) }
+                    overlays.remove(profile.id)
+                }
                 attachButtonView(profile, isTyping)
             } else {
                 val positionChanged = existing.profile.position != profile.position
                 val sizeChanged = existing.profile.sizeDp != profile.sizeDp
                 existing.profile = profile
                 styleButtonView(existing, profile, isTyping)
-                existing.root.visibility = View.VISIBLE
+                if (existing.root.visibility != View.VISIBLE) {
+                    existing.root.visibility = View.VISIBLE
+                }
                 if (sizeChanged) {
                     val newPx = dp(profile.sizeDp.coerceIn(FloatingButtonProfile.MIN_SIZE_DP, FloatingButtonProfile.MAX_SIZE_DP))
                     existing.params.width = newPx
@@ -310,6 +323,7 @@ class FloatingOverlayService : Service() {
 
         try {
             windowManager.addView(root, params)
+            entry.attachUptimeMs = SystemClock.uptimeMillis()
             overlays[profile.id] = entry
             applyPosition(entry)
         } catch (_: Exception) {
@@ -330,6 +344,10 @@ class FloatingOverlayService : Service() {
     ): Boolean {
         return when (event.actionMasked) {
             MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                // Always recover cleanly if an earlier gesture lost ACTION_UP during a keyboard/Back transition.
+                if (event.actionMasked == MotionEvent.ACTION_DOWN && event.pointerCount == 1) {
+                    entry.activePointerId = MotionEvent.INVALID_POINTER_ID
+                }
                 if (entry.activePointerId == MotionEvent.INVALID_POINTER_ID) {
                     val idx = event.actionIndex
                     entry.activePointerId = event.getPointerId(idx)
@@ -359,7 +377,10 @@ class FloatingOverlayService : Service() {
             MotionEvent.ACTION_CANCEL -> {
                 entry.activePointerId = MotionEvent.INVALID_POINTER_ID
                 view.animate().scaleX(1f).scaleY(1f).setDuration(65L).start()
-                AutoWriterDispatcher.stopForButton(entry.profile.id)
+                // Only stop hold-mode (SINGLE) on system cancel; let one-shot SERIES finish its final step cleanly.
+                if (entry.profile.writeMode == com.example.data.ButtonWriteMode.SINGLE) {
+                    AutoWriterDispatcher.stopForButton(entry.profile.id)
+                }
                 true
             }
 
@@ -545,8 +566,13 @@ class FloatingOverlayService : Service() {
         profile: FloatingButtonProfile,
         isTyping: Boolean
     ) {
-        val accentColor = profile.colorHex.toInt()
         val isMoving = entry.isMoveMode
+        val showHoldBolt = isTyping && isHoldTyping
+        val styleKey = "${profile.colorHex}|${profile.icon.name}|${profile.displayBadge()}|${profile.sizeDp}|$isTyping|$showHoldBolt|$isMoving"
+        if (entry.lastStyleKey == styleKey) return
+        entry.lastStyleKey = styleKey
+
+        val accentColor = profile.colorHex.toInt()
         val fillColor = when {
             isMoving -> Color.parseColor("#F0262423")
             isTyping -> accentColor
@@ -682,9 +708,12 @@ class FloatingOverlayService : Service() {
         }
     }
 
-    private fun updateNotification() {
+    private fun updateNotificationIfNeeded() {
+        val stateKey = isButtonsVisible to latestSettings.enabledButtonsCount()
+        if (lastNotifState == stateKey) return
+        lastNotifState = stateKey
         val manager = getSystemService(android.app.NotificationManager::class.java) ?: return
-        manager.notify(NOTIFICATION_ID, buildNotification())
+        runCatching { manager.notify(NOTIFICATION_ID, buildNotification()) }
     }
 
     private fun buildNotification(): Notification {

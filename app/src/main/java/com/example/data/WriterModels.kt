@@ -200,7 +200,7 @@ data class WriterSettings(
     val buttons: List<FloatingButtonProfile> = listOf(FloatingButtonProfile.defaultProfile()),
     val selectedButtonId: String = "default_btn_1",
     val restoreOnBoot: Boolean = true,
-    val darkMode: Boolean = true,
+    val darkMode: Boolean = false,
     val overlayServiceEnabled: Boolean = false,
     val overlayVisible: Boolean = true,
     val totalCharsWritten: Long = 0L,

@@ -8,10 +8,11 @@ import kotlinx.coroutines.flow.combine
  * Unified Key Mapper-style text-injection dispatcher.
  *
  * Priority order:
- * 1. Companion [AutoWriterInputMethodService] (direct InputConnection.commitText + KeyEvent fallback)
- *    — fastest, zero clipboard pollution, works inside games, WebViews, terminals, and custom inputs.
- * 2. [AutoWriterAccessibilityService] (ACTION_SET_TEXT + ACTION_PASTE fallback)
- *    — works seamlessly even when the user keeps Gboard/Samsung Keyboard selected.
+ * 1. Companion [AutoWriterInputMethodService] when it has a genuinely active input session.
+ *    If its connection turns out to be stale (e.g., user dismissed a text field via Back),
+ *    automatically falls back to [AutoWriterAccessibilityService].
+ * 2. [AutoWriterAccessibilityService] (ACTION_SET_TEXT + incremental ACTION_PASTE fallback).
+ * 3. Armed companion IME watcher if selected and waiting for an input channel.
  */
 object AutoWriterDispatcher {
 
@@ -36,21 +37,24 @@ object AutoWriterDispatcher {
     }
 
     fun startContinuousHold(profile: FloatingButtonProfile): DispatchResult {
-        // 1. Key Mapper-style background keyboard (preferred whenever attached)
+        // Cancel any stale job on either engine before dispatching the new press.
+        stopAll()
+
+        // 1. Key Mapper-style background keyboard (preferred whenever actively connected)
         if (AutoWriterInputMethodService.hasLiveInputConnection()) {
             val imeStarted = AutoWriterInputMethodService.triggerContinuousHold(profile)
             if (imeStarted) return DispatchResult.STARTED_IME
         }
 
-        // 2. AccessibilityService direct injection (works with any keyboard)
+        // 2. AccessibilityService direct injection (works with any keyboard & survives stale IME)
         if (AutoWriterAccessibilityService.isConnected.value) {
             val a11yStarted = AutoWriterAccessibilityService.triggerContinuousHold(profile)
             if (a11yStarted) return DispatchResult.STARTED_ACCESSIBILITY
         }
 
-        // 3. Companion IME selected but waiting for an input channel to open while finger is held
+        // 3. Companion IME selected and waiting for an input channel to open
         if (AutoWriterInputMethodService.isConnected.value) {
-            val imeStarted = AutoWriterInputMethodService.triggerContinuousHold(profile)
+            val imeStarted = AutoWriterInputMethodService.triggerContinuousHold(profile, allowWaiting = true)
             if (imeStarted) return DispatchResult.STARTED_IME
         }
 
