@@ -421,7 +421,7 @@ class AutoWriterAccessibilityService : AccessibilityService() {
         }
 
         lastTargetNode?.let { cached ->
-            val alive = runCatching { cached.refresh() }.getOrDefault(false)
+            val alive = runCatching { cached.refresh() && cached.isVisibleToUser }.getOrDefault(false)
             if (alive) return cached else lastTargetNode = null
         }
 
@@ -489,6 +489,11 @@ class AutoWriterAccessibilityService : AccessibilityService() {
 
         private val _lastError = MutableStateFlow<String?>(null)
         val lastError: StateFlow<String?> = _lastError.asStateFlow()
+
+        fun hasEditableTarget(): Boolean {
+            val service = instance ?: return false
+            return service.resolveTargetNode(allowFallbackUnfocused = false) != null
+        }
 
         fun triggerContinuousHold(profile: FloatingButtonProfile): Boolean {
             val service = instance ?: return false

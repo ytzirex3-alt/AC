@@ -56,6 +56,7 @@ class AutoWriterInputMethodService : InputMethodService() {
     private var readyLabel: String = ""
     private var writingLabel: String = ""
     private var isInputSessionOpen: Boolean = false
+    private var isNullInputType: Boolean = true
 
     private val keyCharMap: KeyCharacterMap by lazy {
         KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
@@ -85,22 +86,25 @@ class AutoWriterInputMethodService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
-        val hasValidInput = attribute != null && attribute.inputType != 0 && currentInputConnection != null
-        isInputSessionOpen = hasValidInput
-        _hasActiveConnection.value = hasValidInput
-        updateBarStatus(active = currentButtonId != null && hasValidInput)
+        isNullInputType = attribute == null || attribute.inputType == 0
+        val hasIc = currentInputConnection != null
+        isInputSessionOpen = hasIc
+        _hasActiveConnection.value = hasIc
+        updateBarStatus(active = currentButtonId != null && hasIc)
     }
 
     override fun onStartInputView(editorInfo: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(editorInfo, restarting)
-        val hasValidInput = editorInfo != null && editorInfo.inputType != 0 && currentInputConnection != null
-        isInputSessionOpen = hasValidInput
-        _hasActiveConnection.value = hasValidInput
-        updateBarStatus(active = currentButtonId != null && hasValidInput)
+        isNullInputType = editorInfo == null || editorInfo.inputType == 0
+        val hasIc = currentInputConnection != null
+        isInputSessionOpen = hasIc
+        _hasActiveConnection.value = hasIc
+        updateBarStatus(active = currentButtonId != null && hasIc)
     }
 
     override fun onFinishInput() {
         isInputSessionOpen = false
+        isNullInputType = true
         _hasActiveConnection.value = false
         // Release any stuck hold-mode watcher when the user exits a text field via Back.
         if (currentButtonId != null && !currentRunIsSeries) {
@@ -214,18 +218,16 @@ class AutoWriterInputMethodService : InputMethodService() {
 
         var totalInsertedChars = 0L
 
-        // Try immediate zero-latency first burst if an active input connection exists.
-        // If it fails immediately and we are NOT in waiting-only mode, let the dispatcher
-        // fall back to AccessibilityService (handles stale connections after hitting Back!).
-        if (initialIc != null && isInputSessionOpen) {
+        // Try immediate zero-latency first burst whenever an input connection exists,
+        // INCLUDING TYPE_NULL / background apps / games (no standard EditText required!).
+        if (initialIc != null) {
             val firstCount = when (speedUnit) {
                 SpeedUnit.WORDS_PER_SEC -> 1
                 SpeedUnit.CHARS_PER_SEC -> if (exactSpeed >= 60) (exactSpeed / 60).coerceAtLeast(1) else 1
             }
             val firstChunk = cursor.peekNext(firstCount, MAX_CHARS_PER_FRAME)
             if (firstChunk != null) {
-                val ok = injectViaConnection(initialIc, firstChunk.text) ||
-                    sendTextAsKeyEvents(initialIc, firstChunk.text)
+                val ok = injectSmart(initialIc, firstChunk.text, preferKeyEvents = isNullInputType)
                 if (!ok && !allowWaiting) {
                     isInputSessionOpen = false
                     _hasActiveConnection.value = false
@@ -245,7 +247,7 @@ class AutoWriterInputMethodService : InputMethodService() {
         _activeButtonId.value = profile.id
         _isHoldMode.value = !runOnce
         _liveMeasuredCps.value = 0.0
-        updateBarStatus(active = initialIc != null && isInputSessionOpen)
+        updateBarStatus(active = initialIc != null)
 
         val stepIntervalNanos = (1_000_000_000.0 / exactSpeed.toDouble()).toLong().coerceAtLeast(500_000L)
 
@@ -318,7 +320,7 @@ class AutoWriterInputMethodService : InputMethodService() {
                     }
 
                     val pending = cursor.peekNext(cappedCount, MAX_CHARS_PER_FRAME) ?: break
-                    val ok = injectViaConnection(ic, pending.text) || sendTextAsKeyEvents(ic, pending.text)
+                    val ok = injectSmart(ic, pending.text, preferKeyEvents = isNullInputType)
                     if (!ok) {
                         consecutiveFailures += 1
                         // Do NOT commit cursor so the exact failed step (including the LAST step) is retried.
@@ -390,6 +392,25 @@ class AutoWriterInputMethodService : InputMethodService() {
         updateBarStatus(active = false)
     }
 
+    private fun injectSmart(
+        ic: InputConnection,
+        text: String,
+        preferKeyEvents: Boolean
+    ): Boolean {
+        if (preferKeyEvents && text.length <= MAX_KEY_EVENT_CHARS && canEncodeAsKeyEvents(text)) {
+            if (sendTextAsKeyEvents(ic, text)) return true
+            return injectViaConnection(ic, text)
+        }
+        return injectViaConnection(ic, text) || sendTextAsKeyEvents(ic, text)
+    }
+
+    private fun canEncodeAsKeyEvents(text: String): Boolean {
+        for (ch in text) {
+            if (ch != '\n' && ch.code !in 0x20..0x7E) return false
+        }
+        return text.isNotEmpty()
+    }
+
     private fun injectViaConnection(ic: InputConnection, text: String): Boolean {
         return try {
             ic.commitText(text, 1)
@@ -443,6 +464,7 @@ class AutoWriterInputMethodService : InputMethodService() {
     companion object {
         private const val MAX_WORDS_PER_FRAME = 100
         private const val MAX_CHARS_PER_FRAME = 1000
+        private const val MAX_KEY_EVENT_CHARS = 16
         private const val MAX_SERIES_RETRIES = 24
         private const val MAX_SERIES_WAIT_TICKS = 35
         private const val ENTER_SETTLE_DELAY_MS = 22L
@@ -477,7 +499,7 @@ class AutoWriterInputMethodService : InputMethodService() {
 
         fun hasLiveInputConnection(): Boolean {
             val ime = instance ?: return false
-            return ime.isInputSessionOpen && ime.currentInputConnection != null
+            return ime.currentInputConnection != null
         }
 
         fun triggerContinuousHold(
