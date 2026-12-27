@@ -49,6 +49,7 @@
     <string name="ime_bar_writing">⚡ يكتب الآن…</string>
     <string name="ime_bar_switch_kb">تغيير الكيبورد</string>
     <string name="ime_bar_hide">إخفاء</string>
+    <string name="ime_no_game_channel_toast">هذه اللعبة لا تعطي صلاحية إرسال مفاتيح بدون حقل أو خدمة خارجية.</string>
     <string name="perm_ime_title">كيبورد التطبيق</string>
     <string name="perm_ime_desc">الأسرع والأفضل للألعاب والويب — شريط صغير فقط مع زر للعودة لكيبوردك.</string>
     <string name="ime_status_active">مختار وجاهز</string>

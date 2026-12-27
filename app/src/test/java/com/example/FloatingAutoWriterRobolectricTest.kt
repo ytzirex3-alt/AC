@@ -253,5 +253,32 @@ class FloatingAutoWriterRobolectricTest {
         assertEquals(com.example.engine.AutoWriterEngine.MAX_DISPLAY_CHARS, builder.length)
         assertTrue(builder.endsWith("END123"))
     }
+
+    @Test
+    fun gameKeyMapperProducesGameCompatibleKeyEvents() {
+        val kcm = android.view.KeyCharacterMap.load(android.view.KeyCharacterMap.VIRTUAL_KEYBOARD)
+        val oneSpec = com.example.service.GameKeyMapper.resolveKeySpec('1', kcm)!!
+        assertEquals(android.view.KeyEvent.KEYCODE_1, oneSpec.keyCode)
+
+        val down = com.example.service.GameKeyMapper.buildKeyEvent(
+            downTime = 1000L,
+            eventTime = 1000L,
+            action = android.view.KeyEvent.ACTION_DOWN,
+            keyCode = oneSpec.keyCode,
+            metaState = oneSpec.metaState
+        )
+        assertEquals(android.view.InputDevice.SOURCE_KEYBOARD, down.source)
+        assertEquals(2, down.scanCode)
+        assertTrue((down.flags and android.view.KeyEvent.FLAG_KEEP_TOUCH_MODE) != 0)
+        assertEquals(android.view.KeyEvent.ACTION_DOWN, down.action)
+
+        assertEquals(30, com.example.service.GameKeyMapper.scanCodeForKeyCode(android.view.KeyEvent.KEYCODE_A))
+        assertEquals(57, com.example.service.GameKeyMapper.scanCodeForKeyCode(android.view.KeyEvent.KEYCODE_SPACE))
+        assertEquals(true, com.example.service.GameKeyMapper.canEncodeAsKeyEvents("1"))
+        assertEquals(true, com.example.service.GameKeyMapper.canEncodeAsKeyEvents("a\nb"))
+        assertEquals(false, com.example.service.GameKeyMapper.canEncodeAsKeyEvents("مرحبا"))
+        assertTrue(com.example.service.GameKeyMapper.recommendedHoldMs(100L) in 6L..22L)
+        assertTrue(com.example.service.GameKeyMapper.recommendedHoldMs(10L) in 6L..22L)
+    }
 }
 

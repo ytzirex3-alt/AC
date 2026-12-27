@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.inputmethodservice.InputMethodService
+import android.os.SystemClock
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyCharacterMap
@@ -20,6 +21,7 @@ import com.example.FloatingAutoWriterApp
 import com.example.R
 import com.example.data.ButtonWriteMode
 import com.example.data.FloatingButtonProfile
+import com.example.data.RepeatSeparator
 import com.example.data.SpeedUnit
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -36,14 +38,17 @@ import kotlinx.coroutines.launch
 import kotlin.math.max
 
 /**
- * Key Mapper-style lightweight companion InputMethodService (background keyboard).
+ * Key Mapper-style lightweight companion InputMethodService (background keyboard & game key sender).
  *
- * Improvements:
- * - Uses [SequenceCursor] so transient refusals NEVER drop the last Series step.
- * - Uses exact deadline scheduling for Series steps so every step executes on time.
- * - Tracks real input-session lifecycle to avoid routing presses into a dead connection
- *   after the user taps a text field by mistake and hits Back.
- * - Zero per-tick View posts/allocations (updates IME bar only on state transitions).
+ * Game-grade KeyEvent capabilities:
+ * - Synthesizes genuine [android.view.InputDevice.SOURCE_KEYBOARD] KeyEvents with Linux evdev
+ *   scanCodes and touch-safe flags ([GameKeyMapper]) so games and keybind screens recognize them.
+ * - Uses a real non-zero ACTION_DOWN -> hold -> ACTION_UP pulse so 30-60 FPS game loops never
+ *   drop zero-width presses.
+ * - Always releases every held key on stop/cancel so no key ever gets stuck pressed down.
+ * - Strips accidental SPACE separator between repeats in game key mode so spamming "1" does NOT
+ *   trigger unwanted JUMP (Space) actions in Minecraft and similar games.
+ * - Keeps fast commitText() injection for normal text fields and Arabic/Unicode input.
  */
 class AutoWriterInputMethodService : InputMethodService() {
 
@@ -55,8 +60,8 @@ class AutoWriterInputMethodService : InputMethodService() {
     private var lastBarActive: Boolean? = null
     private var readyLabel: String = ""
     private var writingLabel: String = ""
-    private var isInputSessionOpen: Boolean = false
     private var isNullInputType: Boolean = true
+    private var lastNoChannelToastMs: Long = 0L
 
     private val keyCharMap: KeyCharacterMap by lazy {
         KeyCharacterMap.load(KeyCharacterMap.VIRTUAL_KEYBOARD)
@@ -75,7 +80,6 @@ class AutoWriterInputMethodService : InputMethodService() {
         if (instance === this) {
             instance = null
         }
-        isInputSessionOpen = false
         _isConnected.value = false
         _hasActiveConnection.value = false
         serviceScope.cancel()
@@ -84,11 +88,15 @@ class AutoWriterInputMethodService : InputMethodService() {
 
     override fun onEvaluateFullscreenMode(): Boolean = false
 
+    override fun onEvaluateInputViewShown(): Boolean {
+        // Keep the slim keyboard bar hidden during fullscreen TYPE_NULL games so it never blocks controls.
+        return !isNullInputType && super.onEvaluateInputViewShown()
+    }
+
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
         isNullInputType = attribute == null || attribute.inputType == 0
         val hasIc = currentInputConnection != null
-        isInputSessionOpen = hasIc
         _hasActiveConnection.value = hasIc
         updateBarStatus(active = currentButtonId != null && hasIc)
     }
@@ -97,16 +105,13 @@ class AutoWriterInputMethodService : InputMethodService() {
         super.onStartInputView(editorInfo, restarting)
         isNullInputType = editorInfo == null || editorInfo.inputType == 0
         val hasIc = currentInputConnection != null
-        isInputSessionOpen = hasIc
         _hasActiveConnection.value = hasIc
         updateBarStatus(active = currentButtonId != null && hasIc)
     }
 
     override fun onFinishInput() {
-        isInputSessionOpen = false
         isNullInputType = true
         _hasActiveConnection.value = false
-        // Release any stuck hold-mode watcher when the user exits a text field via Back.
         if (currentButtonId != null && !currentRunIsSeries) {
             stopTypingNow()
         } else {
@@ -206,41 +211,29 @@ class AutoWriterInputMethodService : InputMethodService() {
         }
 
         val initialIc = currentInputConnection
+        if (initialIc == null && !allowWaiting) {
+            return false
+        }
+
         val runOnce = profile.writeMode == ButtonWriteMode.SERIES
         val exactSpeed = profile.speedCps.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE)
         val speedUnit = profile.speedUnit
+        val gameKeyMode = isNullInputType && sequence.all { GameKeyMapper.canEncodeAsKeyEvents(it) }
+
+        // In game key mode (e.g. Minecraft attack bound to "1"), never send accidental SPACE (JUMP)
+        // between repeats when the user kept the default SPACE separator.
+        val effectiveSeparator = if (gameKeyMode && profile.separator == RepeatSeparator.SPACE) {
+            ""
+        } else {
+            profile.separator.token
+        }
+
         val cursor = SequenceCursor(
             sequence = sequence,
-            separatorToken = profile.separator.token,
+            separatorToken = effectiveSeparator,
             speedUnit = speedUnit,
             runOnce = runOnce
         )
-
-        var totalInsertedChars = 0L
-
-        // Try immediate zero-latency first burst whenever an input connection exists,
-        // INCLUDING TYPE_NULL / background apps / games (no standard EditText required!).
-        if (initialIc != null) {
-            val firstCount = when (speedUnit) {
-                SpeedUnit.WORDS_PER_SEC -> 1
-                SpeedUnit.CHARS_PER_SEC -> if (exactSpeed >= 60) (exactSpeed / 60).coerceAtLeast(1) else 1
-            }
-            val firstChunk = cursor.peekNext(firstCount, MAX_CHARS_PER_FRAME)
-            if (firstChunk != null) {
-                val ok = injectSmart(initialIc, firstChunk.text, preferKeyEvents = isNullInputType)
-                if (!ok && !allowWaiting) {
-                    isInputSessionOpen = false
-                    _hasActiveConnection.value = false
-                    return false
-                }
-                if (ok) {
-                    cursor.commit(firstChunk)
-                    totalInsertedChars += firstChunk.text.length
-                }
-            }
-        } else if (!allowWaiting) {
-            return false
-        }
 
         currentButtonId = profile.id
         currentRunIsSeries = runOnce
@@ -249,26 +242,130 @@ class AutoWriterInputMethodService : InputMethodService() {
         _liveMeasuredCps.value = 0.0
         updateBarStatus(active = initialIc != null)
 
+        val stepIntervalMs = (1000L / exactSpeed).coerceAtLeast(1L)
         val stepIntervalNanos = (1_000_000_000.0 / exactSpeed.toDouble()).toLong().coerceAtLeast(500_000L)
+        val holdMs = GameKeyMapper.recommendedHoldMs(stepIntervalMs)
 
         activeJob = serviceScope.launch {
+            var totalInsertedChars = 0L
             var activeTypingNanos = 0L
             var peakCps = 0.0
             var carry = 0.0
             var lastTickNanos = System.nanoTime()
             var lastCpsEmitNanos = lastTickNanos
+            var consecutiveNullIc = 0
             var consecutiveFailures = 0
-            var nextStepDeadlineNanos = lastTickNanos + stepIntervalNanos
+            var nextStepDeadlineNanos = lastTickNanos
+
+            // Track held keys so cancellation/release ALWAYS dispatches ACTION_UP (zero stuck keys).
+            val heldKeys = ArrayList<Pair<Int, Long>>(4)
 
             try {
-                // Single-step Series already fired synchronously above: just send Enter if requested and record stats.
-                if (runOnce && cursor.isFinished()) {
-                    if (profile.pressEnterAfter && currentInputConnection != null) {
+                if (gameKeyMode) {
+                    // Genuine KeyEvent DOWN -> hold -> UP loop for games & keybind screens!
+                    while (isActive && !cursor.isFinished()) {
+                        val ic = currentInputConnection
+                        if (ic == null) {
+                            consecutiveNullIc += 1
+                            updateBarStatus(active = false)
+                            if (runOnce && consecutiveNullIc >= MAX_SERIES_WAIT_TICKS) {
+                                break
+                            }
+                            if (!runOnce && consecutiveNullIc >= MAX_HOLD_NO_CHANNEL_TICKS) {
+                                notifyNoGameChannelOnce()
+                                break
+                            }
+                            delay(WAIT_FOR_IC_MS)
+                            continue
+                        }
+
+                        consecutiveNullIc = 0
+                        updateBarStatus(active = true)
+
+                        val pending = cursor.peekNext(1, MAX_KEY_EVENT_CHARS) ?: break
+                        val keySpecs = pending.text.mapNotNull { ch ->
+                            GameKeyMapper.resolveKeySpec(ch, keyCharMap)
+                        }
+                        if (keySpecs.isEmpty()) {
+                            cursor.commit(pending)
+                            continue
+                        }
+
+                        val pulseOk = sendKeySpecsPulse(
+                            ic = ic,
+                            specs = keySpecs,
+                            holdMs = holdMs,
+                            heldKeys = heldKeys
+                        )
+                        if (!pulseOk) {
+                            consecutiveFailures += 1
+                            if (runOnce && consecutiveFailures >= MAX_SERIES_RETRIES) break
+                            delay(16L)
+                            continue
+                        }
+
+                        consecutiveFailures = 0
+                        cursor.commit(pending)
+                        totalInsertedChars += pending.text.length
+
+                        val nowNanos = System.nanoTime()
+                        activeTypingNanos += (nowNanos - lastTickNanos).coerceAtLeast(1_000_000L)
+                        lastTickNanos = nowNanos
+                        if (nowNanos - lastCpsEmitNanos >= CPS_EMIT_INTERVAL_NANOS) {
+                            lastCpsEmitNanos = nowNanos
+                            val seconds = activeTypingNanos / 1_000_000_000.0
+                            if (seconds > 0.01) {
+                                val measured = totalInsertedChars / seconds
+                                _liveMeasuredCps.value = measured
+                                if (measured > peakCps) peakCps = measured
+                            }
+                        }
+
+                        if (!cursor.isFinished()) {
+                            nextStepDeadlineNanos += stepIntervalNanos
+                            val remainingMs = ((nextStepDeadlineNanos - System.nanoTime()) / 1_000_000L)
+                            if (remainingMs > 0L) {
+                                delay(remainingMs.coerceAtMost(1000L))
+                            } else {
+                                nextStepDeadlineNanos = System.nanoTime()
+                                delay(MIN_GAME_GAP_MS)
+                            }
+                        }
+                    }
+
+                    if (profile.pressEnterAfter && currentInputConnection != null && totalInsertedChars > 0L) {
                         delay(ENTER_SETTLE_DELAY_MS)
-                        runCatching { sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
+                        currentInputConnection?.let { ic ->
+                            sendKeySpecsPulse(
+                                ic = ic,
+                                specs = listOf(GameKeyMapper.KeySpec(KeyEvent.KEYCODE_ENTER)),
+                                holdMs = 16L,
+                                heldKeys = heldKeys
+                            )
+                        }
                     }
                     return@launch
                 }
+
+                // Standard text-field / Arabic / Unicode high-speed commitText path
+                if (initialIc != null) {
+                    val firstCount = when (speedUnit) {
+                        SpeedUnit.WORDS_PER_SEC -> 1
+                        SpeedUnit.CHARS_PER_SEC -> if (exactSpeed >= 60) (exactSpeed / 60).coerceAtLeast(1) else 1
+                    }
+                    val firstChunk = cursor.peekNext(firstCount, MAX_CHARS_PER_FRAME)
+                    if (firstChunk != null) {
+                        val ok = injectViaConnection(initialIc, firstChunk.text) ||
+                            sendTextAsKeyEventsImmediate(initialIc, firstChunk.text)
+                        if (ok) {
+                            cursor.commit(firstChunk)
+                            totalInsertedChars += firstChunk.text.length
+                        }
+                    }
+                }
+
+                nextStepDeadlineNanos = System.nanoTime() + stepIntervalNanos
+                lastTickNanos = System.nanoTime()
 
                 while (isActive && !cursor.isFinished()) {
                     val waitMs = if (runOnce && speedUnit == SpeedUnit.WORDS_PER_SEC) {
@@ -289,15 +386,14 @@ class AutoWriterInputMethodService : InputMethodService() {
 
                     val ic = currentInputConnection
                     if (ic == null) {
-                        consecutiveFailures += 1
-                        if (runOnce && consecutiveFailures >= MAX_SERIES_WAIT_TICKS) {
-                            break
-                        }
+                        consecutiveNullIc += 1
+                        if (runOnce && consecutiveNullIc >= MAX_SERIES_WAIT_TICKS) break
                         lastTickNanos = System.nanoTime()
                         updateBarStatus(active = false)
                         continue
                     }
 
+                    consecutiveNullIc = 0
                     updateBarStatus(active = true)
                     val nowNanos = System.nanoTime()
 
@@ -320,13 +416,11 @@ class AutoWriterInputMethodService : InputMethodService() {
                     }
 
                     val pending = cursor.peekNext(cappedCount, MAX_CHARS_PER_FRAME) ?: break
-                    val ok = injectSmart(ic, pending.text, preferKeyEvents = isNullInputType)
+                    val ok = injectViaConnection(ic, pending.text) ||
+                        sendTextAsKeyEventsImmediate(ic, pending.text)
                     if (!ok) {
                         consecutiveFailures += 1
-                        // Do NOT commit cursor so the exact failed step (including the LAST step) is retried.
-                        if (runOnce && consecutiveFailures >= MAX_SERIES_RETRIES) {
-                            break
-                        }
+                        if (runOnce && consecutiveFailures >= MAX_SERIES_RETRIES) break
                         continue
                     }
 
@@ -357,8 +451,11 @@ class AutoWriterInputMethodService : InputMethodService() {
                     runCatching { sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
                 }
             } catch (_: CancellationException) {
-                // Expected on release or explicit stop.
+                // Expected immediately on finger release or explicit stop.
             } finally {
+                // Always release any key left in ACTION_DOWN state so games never see a stuck key.
+                releaseHeldKeys(heldKeys)
+
                 if (totalInsertedChars > 0L) {
                     val app = application as? FloatingAutoWriterApp
                     val finalChars = totalInsertedChars
@@ -366,11 +463,74 @@ class AutoWriterInputMethodService : InputMethodService() {
                     serviceScope.launch(Dispatchers.IO) {
                         app?.container?.settingsRepository?.recordWriteSession(finalChars, finalPeak)
                     }
+                } else if (consecutiveNullIc > 0 && gameKeyMode) {
+                    notifyNoGameChannelOnce()
                 }
                 resetActiveState()
             }
         }
         return true
+    }
+
+    private suspend fun sendKeySpecsPulse(
+        ic: InputConnection,
+        specs: List<GameKeyMapper.KeySpec>,
+        holdMs: Long,
+        heldKeys: MutableList<Pair<Int, Long>>
+    ): Boolean {
+        var anyDown = false
+        for (spec in specs) {
+            val downTime = SystemClock.uptimeMillis()
+            val downEvent = GameKeyMapper.buildKeyEvent(
+                downTime = downTime,
+                eventTime = downTime,
+                action = KeyEvent.ACTION_DOWN,
+                keyCode = spec.keyCode,
+                metaState = spec.metaState
+            )
+            val sentDown = try {
+                ic.sendKeyEvent(downEvent)
+            } catch (_: Exception) {
+                false
+            }
+            if (sentDown) {
+                anyDown = true
+                heldKeys.add(spec.keyCode to downTime)
+            } else {
+                // Fallback to InputMethodService's own sendDownUpKeyEvents helper
+                val fallbackOk = runCatching {
+                    sendDownUpKeyEvents(spec.keyCode)
+                    true
+                }.getOrDefault(false)
+                if (fallbackOk) anyDown = true
+            }
+        }
+
+        if (!anyDown) return false
+
+        if (heldKeys.isNotEmpty()) {
+            delay(holdMs)
+            releaseHeldKeys(heldKeys)
+        }
+        return true
+    }
+
+    private fun releaseHeldKeys(heldKeys: MutableList<Pair<Int, Long>>) {
+        if (heldKeys.isEmpty()) return
+        val ic = currentInputConnection
+        val copy = heldKeys.toList()
+        heldKeys.clear()
+        if (ic == null) return
+        for ((keyCode, downTime) in copy) {
+            val upTime = SystemClock.uptimeMillis().coerceAtLeast(downTime + 1L)
+            val upEvent = GameKeyMapper.buildKeyEvent(
+                downTime = downTime,
+                eventTime = upTime,
+                action = KeyEvent.ACTION_UP,
+                keyCode = keyCode
+            )
+            runCatching { ic.sendKeyEvent(upEvent) }
+        }
     }
 
     fun stopTypingNow(onlyButtonId: String? = null) {
@@ -392,25 +552,6 @@ class AutoWriterInputMethodService : InputMethodService() {
         updateBarStatus(active = false)
     }
 
-    private fun injectSmart(
-        ic: InputConnection,
-        text: String,
-        preferKeyEvents: Boolean
-    ): Boolean {
-        if (preferKeyEvents && text.length <= MAX_KEY_EVENT_CHARS && canEncodeAsKeyEvents(text)) {
-            if (sendTextAsKeyEvents(ic, text)) return true
-            return injectViaConnection(ic, text)
-        }
-        return injectViaConnection(ic, text) || sendTextAsKeyEvents(ic, text)
-    }
-
-    private fun canEncodeAsKeyEvents(text: String): Boolean {
-        for (ch in text) {
-            if (ch != '\n' && ch.code !in 0x20..0x7E) return false
-        }
-        return text.isNotEmpty()
-    }
-
     private fun injectViaConnection(ic: InputConnection, text: String): Boolean {
         return try {
             ic.commitText(text, 1)
@@ -419,29 +560,30 @@ class AutoWriterInputMethodService : InputMethodService() {
         }
     }
 
-    private fun sendTextAsKeyEvents(ic: InputConnection, text: String): Boolean {
+    private fun sendTextAsKeyEventsImmediate(ic: InputConnection, text: String): Boolean {
         return try {
             var sent = false
-            val parts = text.split('\n')
-            parts.forEachIndexed { index, part ->
-                if (part.isNotEmpty()) {
-                    val events = keyCharMap.getEvents(part.toCharArray())
-                    if (!events.isNullOrEmpty()) {
-                        for (event in events) {
-                            if (ic.sendKeyEvent(event)) sent = true
-                        }
-                    }
-                }
-                if (index < parts.lastIndex) {
-                    val down = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ENTER)
-                    val up = KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_ENTER)
-                    if (ic.sendKeyEvent(down) && ic.sendKeyEvent(up)) sent = true
+            for (ch in text) {
+                val spec = GameKeyMapper.resolveKeySpec(ch, keyCharMap) ?: continue
+                val t = SystemClock.uptimeMillis()
+                val down = GameKeyMapper.buildKeyEvent(t, t, KeyEvent.ACTION_DOWN, spec.keyCode, spec.metaState)
+                val up = GameKeyMapper.buildKeyEvent(t, t + 1L, KeyEvent.ACTION_UP, spec.keyCode, spec.metaState)
+                if (ic.sendKeyEvent(down)) {
+                    ic.sendKeyEvent(up)
+                    sent = true
                 }
             }
             sent
         } catch (_: Exception) {
             false
         }
+    }
+
+    private fun notifyNoGameChannelOnce() {
+        val now = SystemClock.uptimeMillis()
+        if (now - lastNoChannelToastMs < NO_CHANNEL_TOAST_COOLDOWN_MS) return
+        lastNoChannelToastMs = now
+        Toast.makeText(this, getString(R.string.ime_no_game_channel_toast), Toast.LENGTH_SHORT).show()
     }
 
     private fun updateBarStatus(active: Boolean) {
@@ -466,9 +608,13 @@ class AutoWriterInputMethodService : InputMethodService() {
         private const val MAX_CHARS_PER_FRAME = 1000
         private const val MAX_KEY_EVENT_CHARS = 16
         private const val MAX_SERIES_RETRIES = 24
-        private const val MAX_SERIES_WAIT_TICKS = 35
+        private const val MAX_SERIES_WAIT_TICKS = 30
+        private const val MAX_HOLD_NO_CHANNEL_TICKS = 30
+        private const val WAIT_FOR_IC_MS = 20L
+        private const val MIN_GAME_GAP_MS = 2L
         private const val ENTER_SETTLE_DELAY_MS = 22L
         private const val CPS_EMIT_INTERVAL_NANOS = 120_000_000L
+        private const val NO_CHANNEL_TOAST_COOLDOWN_MS = 3500L
 
         private val COLOR_BG_DARK = Color.parseColor("#171615")
         private val COLOR_SURFACE = Color.parseColor("#262423")
