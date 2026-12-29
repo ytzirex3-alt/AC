@@ -175,14 +175,14 @@ fun ButtonEditorDialog(
                                     .fillMaxWidth()
                                     .height(sizeDp.coerceIn(38, 66).dp)
                                     .clip(PixelNotchShape(2.dp))
-                                    .background(MaterialTheme.colorScheme.surfaceContainerLowest),
+                                    .background(accent.copy(alpha = 0.14f)),
                                 contentAlignment = Alignment.Center
                             ) {
                                 ButtonGlyph(
                                     icon = selectedIcon,
                                     fallbackLabel = label.trim().take(3).ifEmpty { "A" },
                                     tint = accent,
-                                    iconModifier = Modifier.size((sizeDp * 0.50f).coerceIn(18f, 34f).dp),
+                                    iconModifier = Modifier.size((sizeDp * 0.52f).coerceIn(18f, 36f).dp),
                                     textSize = (sizeDp * 0.25f).coerceIn(11f, 18f).sp
                                 )
                             }
@@ -206,52 +206,60 @@ fun ButtonEditorDialog(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Row(
+                        Column(
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            listOf(
-                                ButtonIcon.SWORD,
-                                ButtonIcon.PLUS,
-                                ButtonIcon.BOLT,
-                                ButtonIcon.NONE
-                            ).forEach { iconOption ->
-                                val isSelected = selectedIcon == iconOption
-                                val borderCol = if (isSelected) accent else MaterialTheme.colorScheme.outline
-                                val fillCol = if (isSelected) accent.copy(alpha = 0.20f) else MaterialTheme.colorScheme.surfaceContainerLowest
-                                Box(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .height(58.dp)
-                                        .clip(PixelNotchShape(3.dp))
-                                        .background(borderCol)
-                                        .clickable(role = Role.Button) { selectedIcon = iconOption }
-                                        .padding(start = 1.5.dp, end = 1.5.dp, top = 1.5.dp, bottom = 3.dp)
-                                        .testTag("editor_icon_${iconOption.id}")
+                            ButtonIcon.allChoices.chunked(4).forEach { rowIcons ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Column(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(54.dp)
-                                            .clip(PixelNotchShape(2.dp))
-                                            .background(fillCol),
-                                        horizontalAlignment = Alignment.CenterHorizontally,
-                                        verticalArrangement = Arrangement.Center
-                                    ) {
-                                        ButtonGlyph(
-                                            icon = iconOption,
-                                            fallbackLabel = label.trim().take(3).ifEmpty { "A" },
-                                            tint = if (isSelected) accent else MaterialTheme.colorScheme.onSurface,
-                                            iconModifier = Modifier.size(20.dp),
-                                            textSize = 12.sp
-                                        )
-                                        Text(
-                                            text = stringResource(buttonIconLabelRes(iconOption)),
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
+                                    rowIcons.forEach { iconOption ->
+                                        val isSelected = selectedIcon == iconOption
+                                        val borderCol = if (isSelected) accent else MaterialTheme.colorScheme.outline
+                                        val fillCol = if (isSelected) accent.copy(alpha = 0.20f) else MaterialTheme.colorScheme.surfaceContainerLowest
+                                        Box(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .height(60.dp)
+                                                .clip(PixelNotchShape(3.dp))
+                                                .background(borderCol)
+                                                .clickable(role = Role.Button) { selectedIcon = iconOption }
+                                                .padding(start = 1.5.dp, end = 1.5.dp, top = 1.5.dp, bottom = 3.dp)
+                                                .testTag("editor_icon_${iconOption.id}"),
+                                            contentAlignment = Alignment.Center
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .matchParentSize()
+                                                    .clip(PixelNotchShape(2.dp))
+                                                    .background(fillCol)
+                                            )
+                                            Column(
+                                                horizontalAlignment = Alignment.CenterHorizontally,
+                                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                            ) {
+                                                ButtonGlyph(
+                                                    icon = iconOption,
+                                                    fallbackLabel = label.trim().take(3).ifEmpty { "A" },
+                                                    tint = if (isSelected) accent else MaterialTheme.colorScheme.onSurface,
+                                                    iconModifier = Modifier.size(22.dp),
+                                                    textSize = 12.sp
+                                                )
+                                                Text(
+                                                    text = stringResource(buttonIconLabelRes(iconOption)),
+                                                    style = MaterialTheme.typography.labelSmall,
+                                                    color = if (isSelected) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                                                    maxLines = 1,
+                                                    softWrap = false,
+                                                    overflow = TextOverflow.Ellipsis
+                                                )
+                                            }
+                                        }
+                                    }
+                                    repeat(4 - rowIcons.size) {
+                                        Spacer(modifier = Modifier.weight(1f))
                                     }
                                 }
                             }

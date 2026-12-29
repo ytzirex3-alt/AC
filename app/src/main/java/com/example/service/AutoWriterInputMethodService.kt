@@ -54,6 +54,7 @@ class AutoWriterInputMethodService : InputMethodService() {
 
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var activeJob: Job? = null
+    private var finishGraceJob: Job? = null
     private var currentButtonId: String? = null
     private var currentRunIsSeries: Boolean = false
     private var statusTextView: TextView? = null
@@ -95,6 +96,8 @@ class AutoWriterInputMethodService : InputMethodService() {
 
     override fun onStartInput(attribute: EditorInfo?, restarting: Boolean) {
         super.onStartInput(attribute, restarting)
+        finishGraceJob?.cancel()
+        finishGraceJob = null
         isNullInputType = attribute == null || attribute.inputType == 0
         val hasIc = currentInputConnection != null
         _hasActiveConnection.value = hasIc
@@ -103,6 +106,8 @@ class AutoWriterInputMethodService : InputMethodService() {
 
     override fun onStartInputView(editorInfo: EditorInfo?, restarting: Boolean) {
         super.onStartInputView(editorInfo, restarting)
+        finishGraceJob?.cancel()
+        finishGraceJob = null
         isNullInputType = editorInfo == null || editorInfo.inputType == 0
         val hasIc = currentInputConnection != null
         _hasActiveConnection.value = hasIc
@@ -113,7 +118,14 @@ class AutoWriterInputMethodService : InputMethodService() {
         isNullInputType = true
         _hasActiveConnection.value = false
         if (currentButtonId != null && !currentRunIsSeries) {
-            stopTypingNow()
+            // Brief grace window prevents game frame/window refreshes from killing an active hold.
+            finishGraceJob?.cancel()
+            finishGraceJob = serviceScope.launch {
+                delay(FINISH_INPUT_GRACE_MS)
+                if (currentInputConnection == null && currentButtonId != null && !currentRunIsSeries) {
+                    stopTypingNow()
+                }
+            }
         } else {
             updateBarStatus(active = false)
         }
@@ -448,7 +460,7 @@ class AutoWriterInputMethodService : InputMethodService() {
 
                 if (profile.pressEnterAfter && currentInputConnection != null && totalInsertedChars > 0L) {
                     delay(ENTER_SETTLE_DELAY_MS)
-                    runCatching { sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
+                    performSubmitAction(currentInputConnection)
                 }
             } catch (_: CancellationException) {
                 // Expected immediately on finger release or explicit stop.
@@ -478,7 +490,9 @@ class AutoWriterInputMethodService : InputMethodService() {
         holdMs: Long,
         heldKeys: MutableList<Pair<Int, Long>>
     ): Boolean {
-        var anyDown = false
+        if (specs.isEmpty()) return false
+        val perKeyHoldMs = if (specs.size == 1) holdMs else (holdMs / specs.size).coerceAtLeast(6L)
+        var anySent = false
         for (spec in specs) {
             val downTime = SystemClock.uptimeMillis()
             val downEvent = GameKeyMapper.buildKeyEvent(
@@ -494,25 +508,36 @@ class AutoWriterInputMethodService : InputMethodService() {
                 false
             }
             if (sentDown) {
-                anyDown = true
+                anySent = true
                 heldKeys.add(spec.keyCode to downTime)
+                delay(perKeyHoldMs)
+                releaseHeldKeys(heldKeys)
             } else {
                 // Fallback to InputMethodService's own sendDownUpKeyEvents helper
                 val fallbackOk = runCatching {
                     sendDownUpKeyEvents(spec.keyCode)
                     true
                 }.getOrDefault(false)
-                if (fallbackOk) anyDown = true
+                if (fallbackOk) anySent = true
             }
         }
+        return anySent
+    }
 
-        if (!anyDown) return false
-
-        if (heldKeys.isNotEmpty()) {
-            delay(holdMs)
-            releaseHeldKeys(heldKeys)
+    private fun performSubmitAction(ic: InputConnection?) {
+        ic ?: return
+        val editorAction = currentInputEditorInfo?.imeOptions?.and(EditorInfo.IME_MASK_ACTION)
+            ?: EditorInfo.IME_ACTION_UNSPECIFIED
+        val handledByAction = when (editorAction) {
+            EditorInfo.IME_ACTION_SEND,
+            EditorInfo.IME_ACTION_GO,
+            EditorInfo.IME_ACTION_SEARCH,
+            EditorInfo.IME_ACTION_DONE -> runCatching { ic.performEditorAction(editorAction) }.getOrDefault(false)
+            else -> false
         }
-        return true
+        if (!handledByAction) {
+            runCatching { sendDownUpKeyEvents(KeyEvent.KEYCODE_ENTER) }
+        }
     }
 
     private fun releaseHeldKeys(heldKeys: MutableList<Pair<Int, Long>>) {
@@ -535,6 +560,8 @@ class AutoWriterInputMethodService : InputMethodService() {
 
     fun stopTypingNow(onlyButtonId: String? = null) {
         if (onlyButtonId != null && currentButtonId != onlyButtonId) return
+        finishGraceJob?.cancel()
+        finishGraceJob = null
         val job = activeJob
         activeJob = null
         if (job?.isActive == true) {
@@ -613,6 +640,7 @@ class AutoWriterInputMethodService : InputMethodService() {
         private const val WAIT_FOR_IC_MS = 20L
         private const val MIN_GAME_GAP_MS = 2L
         private const val ENTER_SETTLE_DELAY_MS = 22L
+        private const val FINISH_INPUT_GRACE_MS = 220L
         private const val CPS_EMIT_INTERVAL_NANOS = 120_000_000L
         private const val NO_CHANNEL_TOAST_COOLDOWN_MS = 3500L
 

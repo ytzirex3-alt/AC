@@ -22,10 +22,21 @@ enum class ButtonIcon(val id: String) {
     SWORD("sword"),
     PLUS("plus"),
     BOLT("bolt"),
+    SHIELD("shield"),
+    PICKAXE("pickaxe"),
+    TARGET("target"),
+    STAR("star"),
+    HEART("heart"),
+    FLAME("flame"),
+    CROWN("crown"),
+    DIAMOND("diamond"),
+    SKULL("skull"),
     NONE("none");
 
     companion object {
-        val primaryChoices: List<ButtonIcon> = listOf(SWORD, PLUS, BOLT)
+        val primaryChoices: List<ButtonIcon> = listOf(SWORD, PLUS, BOLT, SHIELD, PICKAXE, TARGET, STAR, HEART, FLAME, CROWN, DIAMOND, SKULL)
+
+        val allChoices: List<ButtonIcon> = primaryChoices + NONE
 
         fun forIndex(index: Int): ButtonIcon = primaryChoices[index % primaryChoices.size]
     }
@@ -196,9 +207,141 @@ data class FloatingButtonProfile(
     }
 }
 
+enum class ActionTriggerType {
+    SINGLE_TAP,
+    HOLD_REPEAT,
+    DOUBLE_TAP,
+    LONG_PRESS
+}
+
+data class ActionTriggerRule(
+    val id: String = UUID.randomUUID().toString(),
+    val keyCode: Int,
+    val keyDisplayName: String,
+    val label: String = "",
+    val text: String = "",
+    val writeMode: ButtonWriteMode = ButtonWriteMode.SINGLE,
+    val seriesItems: List<String> = emptyList(),
+    val triggerType: ActionTriggerType = ActionTriggerType.HOLD_REPEAT,
+    val speedCps: Int = 30,
+    val speedUnit: SpeedUnit = SpeedUnit.WORDS_PER_SEC,
+    val separator: RepeatSeparator = RepeatSeparator.NONE,
+    val blockOriginalKey: Boolean = true,
+    val pressEnterAfter: Boolean = false,
+    val enabled: Boolean = true
+) {
+    fun effectiveSequence(): List<String> {
+        if (writeMode == ButtonWriteMode.SERIES) {
+            val cleaned = seriesItems.filter { it.isNotEmpty() }
+            if (cleaned.isNotEmpty()) return cleaned
+        }
+        return if (text.isNotEmpty()) listOf(text) else emptyList()
+    }
+
+    fun hasWritableContent(): Boolean = effectiveSequence().isNotEmpty()
+
+    fun summaryPreview(): String {
+        val seq = effectiveSequence()
+        return if (writeMode == ButtonWriteMode.SERIES && seq.isNotEmpty()) {
+            seq.joinToString(" → ").replace("\n", " ↵ ")
+        } else {
+            text.replace("\n", " ↵ ")
+        }
+    }
+
+    fun displayTitle(): String = label.trim().ifEmpty { keyDisplayName }
+
+    fun dispatchedButtonId(): String = "action_$id"
+
+    /**
+     * Converts this hardware-key rule into a temporary [FloatingButtonProfile] so it reuses
+     * [com.example.service.AutoWriterDispatcher], game-grade KeyEvent injection, Series cursor,
+     * and Accessibility fallback with zero duplicated engine code.
+     */
+    fun toButtonProfile(forceSingleShot: Boolean = triggerType != ActionTriggerType.HOLD_REPEAT): FloatingButtonProfile {
+        val seq = effectiveSequence()
+        val effectiveMode = if (forceSingleShot || writeMode == ButtonWriteMode.SERIES) {
+            ButtonWriteMode.SERIES
+        } else {
+            ButtonWriteMode.SINGLE
+        }
+        return FloatingButtonProfile(
+            id = dispatchedButtonId(),
+            label = displayTitle().take(3).ifEmpty { "A" },
+            text = text,
+            writeMode = effectiveMode,
+            seriesItems = if (effectiveMode == ButtonWriteMode.SERIES) seq else seriesItems,
+            repeatCount = 1,
+            speedCps = speedCps.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE),
+            speedUnit = speedUnit,
+            intervalDelayMs = 0L,
+            separator = separator,
+            enabled = enabled,
+            appendMode = true,
+            pressEnterAfter = pressEnterAfter
+        )
+    }
+
+    companion object {
+        fun presetVolumeUp(): ActionTriggerRule = ActionTriggerRule(
+            id = "preset_vol_up",
+            keyCode = 24, // KeyEvent.KEYCODE_VOLUME_UP
+            keyDisplayName = "رفع الصوت (Volume Up)",
+            label = "رفع الصوت",
+            text = "1",
+            triggerType = ActionTriggerType.HOLD_REPEAT,
+            speedCps = 25,
+            speedUnit = SpeedUnit.WORDS_PER_SEC,
+            separator = RepeatSeparator.NONE,
+            blockOriginalKey = true
+        )
+
+        fun presetVolumeDown(): ActionTriggerRule = ActionTriggerRule(
+            id = "preset_vol_down",
+            keyCode = 25, // KeyEvent.KEYCODE_VOLUME_DOWN
+            keyDisplayName = "خفض الصوت (Volume Down)",
+            label = "خفض الصوت",
+            text = "2",
+            triggerType = ActionTriggerType.HOLD_REPEAT,
+            speedCps = 25,
+            speedUnit = SpeedUnit.WORDS_PER_SEC,
+            separator = RepeatSeparator.NONE,
+            blockOriginalKey = true
+        )
+
+        fun presetMediaPlayPause(): ActionTriggerRule = ActionTriggerRule(
+            id = "preset_media_pp",
+            keyCode = 85, // KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+            keyDisplayName = "تشغيل/إيقاف (Play/Pause)",
+            label = "تشغيل/إيقاف",
+            text = "e",
+            triggerType = ActionTriggerType.SINGLE_TAP,
+            speedCps = 20,
+            speedUnit = SpeedUnit.WORDS_PER_SEC,
+            separator = RepeatSeparator.NONE,
+            blockOriginalKey = true
+        )
+
+        fun presetMediaNext(): ActionTriggerRule = ActionTriggerRule(
+            id = "preset_media_next",
+            keyCode = 87, // KeyEvent.KEYCODE_MEDIA_NEXT
+            keyDisplayName = "التالي (Media Next)",
+            label = "التالي",
+            text = "r",
+            triggerType = ActionTriggerType.SINGLE_TAP,
+            speedCps = 20,
+            speedUnit = SpeedUnit.WORDS_PER_SEC,
+            separator = RepeatSeparator.NONE,
+            blockOriginalKey = true
+        )
+    }
+}
+
 data class WriterSettings(
     val buttons: List<FloatingButtonProfile> = listOf(FloatingButtonProfile.defaultProfile()),
     val selectedButtonId: String = "default_btn_1",
+    val actionRules: List<ActionTriggerRule> = emptyList(),
+    val actionsEnabled: Boolean = true,
     val restoreOnBoot: Boolean = true,
     val darkMode: Boolean = false,
     val overlayServiceEnabled: Boolean = false,
@@ -213,6 +356,8 @@ data class WriterSettings(
             ?: FloatingButtonProfile.defaultProfile()
 
     fun enabledButtonsCount(): Int = buttons.count { it.enabled }
+
+    fun enabledActionsCount(): Int = actionRules.count { it.enabled }
 }
 
 data class AutoWriteSnapshot(

@@ -15,14 +15,17 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.FloatingAutoWriterApp
 import com.example.R
+import com.example.data.ActionTriggerRule
 import com.example.data.AutoWriteSnapshot
 import com.example.data.FloatingButtonProfile
 import com.example.data.FloatingPosition
 import com.example.data.ServiceStatus
 import com.example.data.WriterSettings
+import com.example.service.ActionKeyManager
 import com.example.service.AutoWriterAccessibilityService
 import com.example.service.AutoWriterDispatcher
 import com.example.service.AutoWriterInputMethodService
+import com.example.service.DetectedKey
 import com.example.service.FloatingOverlayService
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -49,7 +52,11 @@ data class MainUiState(
     val serviceStatus: ServiceStatus = ServiceStatus.STOPPED,
     val activeTypingButtonId: String? = null,
     val showOverlayRationaleDialog: Boolean = false,
-    val showA11yRationaleDialog: Boolean = false
+    val showA11yRationaleDialog: Boolean = false,
+    val isDetectingAction: Boolean = false,
+    val detectedKey: DetectedKey? = null,
+    val lastTriggeredActionId: String? = null,
+    val lastTriggeredActionAtMs: Long = 0L
 )
 
 class MainViewModel(application: Application) : AndroidViewModel(application) {
@@ -79,8 +86,20 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         ) { running, a11yConnected, typingId, imeConnected ->
             Quad(running, a11yConnected, typingId, imeConnected)
         },
-        combine(_showOverlayRationale, _showA11yRationale) { o, a -> o to a }
-    ) { (settings, snapshot, perms), (running, a11yConnected, typingId, imeConnected), (oRat, aRat) ->
+        combine(
+            combine(_showOverlayRationale, _showA11yRationale) { o, a -> o to a },
+            combine(
+                ActionKeyManager.isDetecting,
+                ActionKeyManager.detectedKey,
+                ActionKeyManager.lastTriggeredRuleId,
+                ActionKeyManager.lastTriggeredAtMs
+            ) { detecting, detected, lastId, lastAt ->
+                Quad(detecting, detected, lastId, lastAt)
+            }
+        ) { dialogs, actionState -> dialogs to actionState }
+    ) { (settings, snapshot, perms), (running, a11yConnected, typingId, imeConnected), (dialogs, actionState) ->
+        val (oRat, aRat) = dialogs
+        val (detecting, detected, lastId, lastAt) = actionState
         val status = when {
             running && settings.overlayVisible -> ServiceStatus.ACTIVE_VISIBLE
             running && !settings.overlayVisible -> ServiceStatus.ACTIVE_HIDDEN
@@ -97,7 +116,11 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             serviceStatus = status,
             activeTypingButtonId = typingId,
             showOverlayRationaleDialog = oRat,
-            showA11yRationaleDialog = aRat
+            showA11yRationaleDialog = aRat,
+            isDetectingAction = detecting,
+            detectedKey = detected,
+            lastTriggeredActionId = lastId,
+            lastTriggeredActionAtMs = lastAt
         )
     }.stateIn(
         scope = viewModelScope,
@@ -151,6 +174,34 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun updateRestoreOnBoot(enabled: Boolean) {
         viewModelScope.launch { repository.updateRestoreOnBoot(enabled) }
+    }
+
+    fun startActionDetection() {
+        ActionKeyManager.startDetecting()
+    }
+
+    fun cancelActionDetection() {
+        ActionKeyManager.stopDetecting()
+    }
+
+    fun clearDetectedAction() {
+        ActionKeyManager.clearDetectedKey()
+    }
+
+    fun toggleActionsEnabled(enabled: Boolean) {
+        viewModelScope.launch { repository.toggleActionsEnabled(enabled) }
+    }
+
+    fun upsertActionRule(rule: ActionTriggerRule) {
+        viewModelScope.launch { repository.upsertActionRule(rule) }
+    }
+
+    fun deleteActionRule(ruleId: String) {
+        viewModelScope.launch { repository.deleteActionRule(ruleId) }
+    }
+
+    fun toggleActionRuleEnabled(ruleId: String, enabled: Boolean) {
+        viewModelScope.launch { repository.toggleActionRuleEnabled(ruleId, enabled) }
     }
 
     fun toggleDarkMode() {

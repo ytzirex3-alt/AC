@@ -24,6 +24,7 @@ import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.Keyboard
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.PlayArrow
@@ -104,6 +105,7 @@ fun HomeScreen(
     onConfigureIme: () -> Unit,
     onOpenPositionPicker: (String?) -> Unit,
     onOpenLabForButton: (String?) -> Unit,
+    onOpenActions: () -> Unit,
     onOpenSettings: () -> Unit,
     onRefreshStatus: () -> Unit,
     onAddButton: () -> Unit,
@@ -458,6 +460,15 @@ fun HomeScreen(
                     onClick = onAddButton
                 )
                 PixelQuickTile(
+                    label = stringResource(R.string.nav_actions),
+                    icon = Icons.Filled.FlashOn,
+                    containerColor = ClarkMint,
+                    shadowColor = ClarkMintShadow,
+                    inkColor = ClarkMintInk,
+                    onClick = onOpenActions,
+                    modifier = Modifier.testTag("quick_tile_actions")
+                )
+                PixelQuickTile(
                     label = stringResource(R.string.nav_lab),
                     icon = Icons.Filled.Speed,
                     containerColor = ClarkYellow,
@@ -648,26 +659,26 @@ private fun FloatingButtonProfileCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Pixel button preview badge
+            // Pixel 3D keycap button preview badge
             Box(
                 modifier = Modifier
-                    .size(50.dp)
-                    .clip(PixelNotchShape(3.dp))
+                    .size(52.dp)
+                    .clip(PixelNotchShape(4.dp))
                     .background(accent)
-                    .padding(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 4.dp)
+                    .padding(start = 2.dp, end = 2.dp, top = 2.dp, bottom = 5.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .clip(PixelNotchShape(2.dp))
-                        .background(if (isTyping) accent else MaterialTheme.colorScheme.surfaceContainerLowest),
+                        .background(if (isTyping) accent else accent.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center
                 ) {
                     ButtonGlyph(
                         icon = profile.icon,
                         fallbackLabel = profile.displayBadge(),
                         tint = if (isTyping) Color.White else accent,
-                        iconModifier = Modifier.size(24.dp),
+                        iconModifier = Modifier.size(26.dp),
                         textSize = if (profile.displayBadge().length >= 3) 12.sp else 16.sp,
                         isActiveTyping = isTyping
                     )

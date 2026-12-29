@@ -32,6 +32,8 @@ class SettingsRepository(private val context: Context) {
         val TOTAL_CHARS = longPreferencesKey("total_chars")
         val TOTAL_SESSIONS = intPreferencesKey("total_sessions")
         val PEAK_CPS = doublePreferencesKey("peak_cps")
+        val ACTION_RULES_JSON = stringPreferencesKey("action_rules_json")
+        val ACTIONS_ENABLED = booleanPreferencesKey("actions_enabled")
     }
 
     val settingsFlow: Flow<WriterSettings> = context.writerDataStore.data.map { prefs ->
@@ -46,9 +48,13 @@ class SettingsRepository(private val context: Context) {
             buttons.first().id
         }
 
+        val actionRules = decodeActionRules(prefs[Keys.ACTION_RULES_JSON])
+
         WriterSettings(
             buttons = buttons,
             selectedButtonId = selectedId,
+            actionRules = actionRules,
+            actionsEnabled = prefs[Keys.ACTIONS_ENABLED] ?: true,
             restoreOnBoot = prefs[Keys.RESTORE_ON_BOOT] ?: true,
             darkMode = prefs[Keys.DARK_MODE] ?: false,
             overlayServiceEnabled = prefs[Keys.OVERLAY_ENABLED] ?: false,
@@ -121,6 +127,46 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun updateRestoreOnBoot(enabled: Boolean) {
         context.writerDataStore.edit { it[Keys.RESTORE_ON_BOOT] = enabled }
+    }
+
+    suspend fun toggleActionsEnabled(enabled: Boolean) {
+        context.writerDataStore.edit { it[Keys.ACTIONS_ENABLED] = enabled }
+    }
+
+    suspend fun upsertActionRule(rule: ActionTriggerRule) {
+        context.writerDataStore.edit { prefs ->
+            val current = decodeActionRules(prefs[Keys.ACTION_RULES_JSON]).toMutableList()
+            val normalized = rule.copy(
+                label = rule.label.trim().take(24),
+                keyDisplayName = rule.keyDisplayName.trim().ifEmpty { "Key ${rule.keyCode}" },
+                seriesItems = rule.seriesItems.filter { it.isNotEmpty() }.take(MAX_SERIES_ITEMS),
+                speedCps = rule.speedCps.coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE)
+            )
+            val idx = current.indexOfFirst { it.id == normalized.id }
+            if (idx >= 0) {
+                current[idx] = normalized
+            } else {
+                current.add(normalized)
+            }
+            prefs[Keys.ACTION_RULES_JSON] = encodeActionRules(current)
+        }
+    }
+
+    suspend fun deleteActionRule(ruleId: String) {
+        context.writerDataStore.edit { prefs ->
+            val updated = decodeActionRules(prefs[Keys.ACTION_RULES_JSON])
+                .filterNot { it.id == ruleId }
+            prefs[Keys.ACTION_RULES_JSON] = encodeActionRules(updated)
+        }
+    }
+
+    suspend fun toggleActionRuleEnabled(ruleId: String, enabled: Boolean) {
+        context.writerDataStore.edit { prefs ->
+            val updated = decodeActionRules(prefs[Keys.ACTION_RULES_JSON]).map {
+                if (it.id == ruleId) it.copy(enabled = enabled) else it
+            }
+            prefs[Keys.ACTION_RULES_JSON] = encodeActionRules(updated)
+        }
     }
 
     suspend fun updateDarkMode(enabled: Boolean) {
@@ -238,6 +284,84 @@ class SettingsRepository(private val context: Context) {
                             enabled = obj.optBoolean("enabled", true),
                             appendMode = obj.optBoolean("appendMode", true),
                             pressEnterAfter = obj.optBoolean("pressEnterAfter", false)
+                        )
+                    )
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    internal fun encodeActionRules(rules: List<ActionTriggerRule>): String {
+        val arr = JSONArray()
+        rules.forEach { r ->
+            val seriesArr = JSONArray()
+            r.seriesItems.forEach { item -> seriesArr.put(item) }
+            val obj = JSONObject()
+                .put("id", r.id)
+                .put("keyCode", r.keyCode)
+                .put("keyDisplayName", r.keyDisplayName)
+                .put("label", r.label)
+                .put("text", r.text)
+                .put("writeMode", r.writeMode.name)
+                .put("seriesItems", seriesArr)
+                .put("triggerType", r.triggerType.name)
+                .put("speedCps", r.speedCps)
+                .put("speedUnit", r.speedUnit.name)
+                .put("separator", r.separator.name)
+                .put("blockOriginalKey", r.blockOriginalKey)
+                .put("pressEnterAfter", r.pressEnterAfter)
+                .put("enabled", r.enabled)
+            arr.put(obj)
+        }
+        return arr.toString()
+    }
+
+    internal fun decodeActionRules(rawJson: String?): List<ActionTriggerRule> {
+        if (rawJson.isNullOrBlank()) return emptyList()
+        return runCatching {
+            val arr = JSONArray(rawJson)
+            buildList {
+                for (i in 0 until arr.length()) {
+                    val obj = arr.optJSONObject(i) ?: continue
+                    val keyCode = obj.optInt("keyCode", 0)
+                    if (keyCode <= 0) continue
+                    val rawMode = obj.optString("writeMode", ButtonWriteMode.SINGLE.name)
+                    val writeMode = runCatching { ButtonWriteMode.valueOf(rawMode) }
+                        .getOrDefault(ButtonWriteMode.SINGLE)
+                    val rawTrigger = obj.optString("triggerType", ActionTriggerType.HOLD_REPEAT.name)
+                    val triggerType = runCatching { ActionTriggerType.valueOf(rawTrigger) }
+                        .getOrDefault(ActionTriggerType.HOLD_REPEAT)
+                    val rawUnit = obj.optString("speedUnit", SpeedUnit.WORDS_PER_SEC.name)
+                    val speedUnit = runCatching { SpeedUnit.valueOf(rawUnit) }
+                        .getOrDefault(SpeedUnit.WORDS_PER_SEC)
+                    val rawSep = obj.optString("separator", RepeatSeparator.NONE.name)
+                    val separator = runCatching { RepeatSeparator.valueOf(rawSep) }
+                        .getOrDefault(RepeatSeparator.NONE)
+                    val seriesArr = obj.optJSONArray("seriesItems")
+                    val seriesItems = buildList {
+                        if (seriesArr != null) {
+                            for (j in 0 until seriesArr.length().coerceAtMost(MAX_SERIES_ITEMS)) {
+                                val item = seriesArr.optString(j)
+                                if (item.isNotEmpty()) add(item)
+                            }
+                        }
+                    }
+                    add(
+                        ActionTriggerRule(
+                            id = obj.optString("id").ifBlank { "action_$i" },
+                            keyCode = keyCode,
+                            keyDisplayName = obj.optString("keyDisplayName", "Key $keyCode"),
+                            label = obj.optString("label", ""),
+                            text = obj.optString("text", ""),
+                            writeMode = writeMode,
+                            seriesItems = seriesItems,
+                            triggerType = triggerType,
+                            speedCps = obj.optInt("speedCps", 30).coerceIn(1, FloatingButtonProfile.MAX_SPEED_VALUE),
+                            speedUnit = speedUnit,
+                            separator = separator,
+                            blockOriginalKey = obj.optBoolean("blockOriginalKey", true),
+                            pressEnterAfter = obj.optBoolean("pressEnterAfter", false),
+                            enabled = obj.optBoolean("enabled", true)
                         )
                     )
                 }

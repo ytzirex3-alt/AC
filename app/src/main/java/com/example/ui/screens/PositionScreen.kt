@@ -246,20 +246,20 @@ fun PositionScreen(
                                             .clip(PixelNotchShape(3.dp))
                                             .background(if (isSelected) Color.Black else accent.copy(alpha = if (btn.enabled) 1f else 0.45f))
                                             .clickable { onSelectButton(btn.id) }
-                                            .padding(if (isSelected) 2.5.dp else 1.5.dp)
+                                            .padding(start = 1.5.dp, end = 1.5.dp, top = 1.5.dp, bottom = if (isSelected) 4.dp else 3.dp)
                                     ) {
                                         Box(
                                             modifier = Modifier
                                                 .fillMaxSize()
                                                 .clip(PixelNotchShape(2.dp))
-                                                .background(if (isSelected) accent else MaterialTheme.colorScheme.surface),
+                                                .background(if (isSelected) accent else accent.copy(alpha = 0.16f)),
                                             contentAlignment = Alignment.Center
                                         ) {
                                             ButtonGlyph(
                                                 icon = btn.icon,
                                                 fallbackLabel = btn.displayBadge(),
                                                 tint = if (isSelected) Color.White else accent,
-                                                iconModifier = Modifier.size((previewSize.value * 0.54f).dp),
+                                                iconModifier = Modifier.size((previewSize.value * 0.56f).dp),
                                                 textSize = if (btn.displayBadge().length >= 3) 9.sp else 12.sp
                                             )
                                         }

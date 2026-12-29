@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- Crisp Minecraft-style pixel diamond gem -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M7,4 L17,4 L17,6 L19,6 L19,8 L21,8 L21,11 L19,11 L19,13 L17,13 L17,15 L15,15 L15,17 L13,17 L13,19 L11,19 L11,17 L9,17 L9,15 L7,15 L7,13 L5,13 L5,11 L3,11 L3,8 L5,8 L5,6 L7,6 Z M8,7 L8,9 L6.5,9 L6.5,10.5 L9.5,10.5 L9.5,7 Z" />
+</vector>

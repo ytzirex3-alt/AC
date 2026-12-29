@@ -12,6 +12,7 @@ import android.graphics.PixelFormat
 import android.graphics.PorterDuff
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.LayerDrawable
 import android.os.Build
 import android.os.IBinder
 import android.os.SystemClock
@@ -574,30 +575,52 @@ class FloatingOverlayService : Service() {
 
         val accentColor = profile.colorHex.toInt()
         val fillColor = when {
-            isMoving -> Color.parseColor("#F0262423")
+            isMoving -> Color.parseColor("#F5202336")
             isTyping -> accentColor
-            else -> Color.parseColor("#EB262423")
+            else -> Color.parseColor("#EE1B2238")
         }
         val contentColor = when {
-            isMoving -> Color.parseColor("#E6A71B")
-            isTyping -> Color.parseColor("#171615")
-            else -> accentColor
-        }
-        val strokeColor = when {
-            isMoving -> Color.parseColor("#E6A71B")
+            isMoving -> Color.parseColor("#FACC43")
             isTyping -> Color.WHITE
             else -> accentColor
         }
-        val safeSize = profile.sizeDp.coerceIn(FloatingButtonProfile.MIN_SIZE_DP, FloatingButtonProfile.MAX_SIZE_DP)
-        val iconPadPx = dp((safeSize * 0.22f).toInt().coerceIn(7, 22))
-        val scaledTextSp = (safeSize * 0.27f).coerceIn(11f, 24f)
-
-        entry.root.background = GradientDrawable().apply {
-            shape = GradientDrawable.RECTANGLE
-            cornerRadius = dp(4).toFloat()
-            setColor(fillColor)
-            setStroke(dp(if (isTyping || isMoving) 3 else 2), strokeColor)
+        val strokeColor = when {
+            isMoving -> Color.parseColor("#FACC43")
+            isTyping -> Color.WHITE
+            else -> accentColor
         }
+        val depthColor = when {
+            isMoving -> Color.parseColor("#C99714")
+            isTyping -> darkenColor(accentColor, 0.72f)
+            else -> darkenColor(accentColor, 0.65f)
+        }
+        val safeSize = profile.sizeDp.coerceIn(FloatingButtonProfile.MIN_SIZE_DP, FloatingButtonProfile.MAX_SIZE_DP)
+        val iconPadPx = dp((safeSize * 0.21f).toInt().coerceIn(7, 21))
+        val scaledTextSp = (safeSize * 0.27f).coerceAtLeast(11f).coerceAtMost(24f)
+        val cornerPx = dp(6).toFloat()
+        val lipPx = dp(if (isTyping) 2 else 4)
+
+        val shadowLayer = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = cornerPx
+            setColor(depthColor)
+        }
+        val faceLayer = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadius = cornerPx
+            setColor(fillColor)
+            setStroke(dp(2), strokeColor)
+        }
+        val sheenLayer = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE
+            cornerRadii = floatArrayOf(cornerPx, cornerPx, cornerPx, cornerPx, 0f, 0f, 0f, 0f)
+            setColor(if (isTyping) Color.argb(72, 255, 255, 255) else Color.argb(38, 255, 255, 255))
+        }
+        entry.root.background = LayerDrawable(arrayOf(shadowLayer, faceLayer, sheenLayer)).apply {
+            setLayerInset(1, 0, 0, 0, lipPx)
+            setLayerInset(2, dp(3), dp(3), dp(3), dp((safeSize * 0.62f).toInt().coerceAtLeast(12)))
+        }
+        entry.root.setPadding(0, 0, 0, lipPx)
 
         val iconRes = iconDrawableRes(profile.icon)
         if (isMoving) {
@@ -634,10 +657,27 @@ class FloatingOverlayService : Service() {
         }
     }
 
+    private fun darkenColor(color: Int, factor: Float): Int {
+        val a = Color.alpha(color)
+        val r = (Color.red(color) * factor).toInt().coerceIn(0, 255)
+        val g = (Color.green(color) * factor).toInt().coerceIn(0, 255)
+        val b = (Color.blue(color) * factor).toInt().coerceIn(0, 255)
+        return Color.argb(a, r, g, b)
+    }
+
     private fun iconDrawableRes(icon: ButtonIcon): Int? = when (icon) {
         ButtonIcon.SWORD -> R.drawable.ic_btn_sword
         ButtonIcon.PLUS -> R.drawable.ic_btn_plus
         ButtonIcon.BOLT -> R.drawable.ic_btn_bolt
+        ButtonIcon.SHIELD -> R.drawable.ic_btn_shield
+        ButtonIcon.PICKAXE -> R.drawable.ic_btn_pickaxe
+        ButtonIcon.TARGET -> R.drawable.ic_btn_target
+        ButtonIcon.STAR -> R.drawable.ic_btn_star
+        ButtonIcon.HEART -> R.drawable.ic_btn_heart
+        ButtonIcon.FLAME -> R.drawable.ic_btn_flame
+        ButtonIcon.CROWN -> R.drawable.ic_btn_crown
+        ButtonIcon.DIAMOND -> R.drawable.ic_btn_diamond
+        ButtonIcon.SKULL -> R.drawable.ic_btn_skull
         ButtonIcon.NONE -> null
     }
 

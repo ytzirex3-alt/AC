@@ -6,9 +6,11 @@ import android.app.NotificationManager
 import android.os.Build
 import com.example.data.SettingsRepository
 import com.example.engine.AutoWriterEngine
+import com.example.service.ActionKeyManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 class AppContainer(application: Application) {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
@@ -19,6 +21,17 @@ class AppContainer(application: Application) {
             settingsRepository.recordWriteSession(charsWritten, peakCps)
         }
     )
+
+    init {
+        appScope.launch {
+            settingsRepository.settingsFlow.collect { settings ->
+                ActionKeyManager.updateRules(
+                    enabled = settings.actionsEnabled,
+                    rules = settings.actionRules
+                )
+            }
+        }
+    }
 }
 
 class FloatingAutoWriterApp : Application() {

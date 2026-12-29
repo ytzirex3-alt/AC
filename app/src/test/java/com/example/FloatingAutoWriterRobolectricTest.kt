@@ -142,6 +142,10 @@ class FloatingAutoWriterRobolectricTest {
         composeRule.onNodeWithTag("enable_floating_button").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("add_floating_button").performScrollTo().assertIsDisplayed()
 
+        composeRule.onNodeWithTag("nav_actions").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("detect_action_button").performScrollTo().assertIsDisplayed()
+
         composeRule.onNodeWithTag("nav_lab").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("start_writing_button").performScrollTo().assertIsDisplayed()
@@ -279,6 +283,161 @@ class FloatingAutoWriterRobolectricTest {
         assertEquals(false, com.example.service.GameKeyMapper.canEncodeAsKeyEvents("مرحبا"))
         assertTrue(com.example.service.GameKeyMapper.recommendedHoldMs(100L) in 6L..22L)
         assertTrue(com.example.service.GameKeyMapper.recommendedHoldMs(10L) in 6L..22L)
+    }
+
+    @Test
+    fun actionKeyManagerSafetyFilterDetectAndTriggersWork() {
+        val manager = com.example.service.ActionKeyManager
+        manager.resetForTest()
+
+        // Safety guard: never capture or block system keys.
+        assertEquals(false, manager.isCapturableKeyCode(android.view.KeyEvent.KEYCODE_POWER))
+        assertEquals(false, manager.isCapturableKeyCode(android.view.KeyEvent.KEYCODE_HOME))
+        assertEquals(false, manager.isCapturableKeyCode(android.view.KeyEvent.KEYCODE_MENU))
+        assertEquals(false, manager.isCapturableKeyCode(android.view.KeyEvent.KEYCODE_UNKNOWN))
+        assertEquals(true, manager.isCapturableKeyCode(android.view.KeyEvent.KEYCODE_VOLUME_UP))
+        assertEquals(true, manager.isCapturableKeyCode(android.view.KeyEvent.KEYCODE_VOLUME_DOWN))
+
+        assertTrue(manager.formatKeyDisplayName(android.view.KeyEvent.KEYCODE_VOLUME_UP).contains("Volume Up"))
+
+        // Detect Action captures Volume Up and swallows matching ACTION_UP.
+        manager.startDetecting()
+        assertEquals(true, manager.isDetecting.value)
+        assertEquals(
+            false,
+            manager.handleKeyAction(
+                keyCode = android.view.KeyEvent.KEYCODE_POWER,
+                action = android.view.KeyEvent.ACTION_DOWN,
+                repeatCount = 0,
+                eventTimeMs = 100L
+            )
+        )
+        assertEquals(
+            true,
+            manager.handleKeyAction(
+                keyCode = android.view.KeyEvent.KEYCODE_VOLUME_UP,
+                action = android.view.KeyEvent.ACTION_DOWN,
+                repeatCount = 0,
+                eventTimeMs = 200L
+            )
+        )
+        assertEquals(false, manager.isDetecting.value)
+        assertEquals(android.view.KeyEvent.KEYCODE_VOLUME_UP, manager.detectedKey.value?.keyCode)
+        assertEquals(
+            true,
+            manager.handleKeyAction(
+                keyCode = android.view.KeyEvent.KEYCODE_VOLUME_UP,
+                action = android.view.KeyEvent.ACTION_UP,
+                repeatCount = 0,
+                eventTimeMs = 250L
+            )
+        )
+
+        // Rule matching: HOLD_REPEAT starts on down, stops on up, blocks original key.
+        val started = mutableListOf<Pair<String, Boolean>>()
+        val stopped = mutableListOf<String>()
+        manager.onStartDispatch = { rule, singleShot -> started.add(rule.id to singleShot) }
+        manager.onStopDispatch = { id -> stopped.add(id) }
+
+        val holdRule = com.example.data.ActionTriggerRule(
+            id = "rule_hold",
+            keyCode = android.view.KeyEvent.KEYCODE_VOLUME_UP,
+            keyDisplayName = "رفع الصوت (Volume Up)",
+            text = "1",
+            triggerType = com.example.data.ActionTriggerType.HOLD_REPEAT,
+            blockOriginalKey = true
+        )
+        val doubleTapRule = com.example.data.ActionTriggerRule(
+            id = "rule_double",
+            keyCode = android.view.KeyEvent.KEYCODE_VOLUME_DOWN,
+            keyDisplayName = "خفض الصوت (Volume Down)",
+            text = "e",
+            triggerType = com.example.data.ActionTriggerType.DOUBLE_TAP,
+            blockOriginalKey = true
+        )
+        manager.updateRules(enabled = true, rules = listOf(holdRule, doubleTapRule))
+
+        assertEquals(
+            true,
+            manager.handleKeyAction(android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.ACTION_DOWN, 0, 1000L)
+        )
+        assertEquals(listOf("rule_hold" to false), started)
+        assertEquals(
+            true,
+            manager.handleKeyAction(android.view.KeyEvent.KEYCODE_VOLUME_UP, android.view.KeyEvent.ACTION_UP, 0, 1200L)
+        )
+        assertEquals(listOf("action_rule_hold"), stopped)
+
+        // Double tap: first tap passes through, second tap within 320ms fires single-shot!
+        assertEquals(
+            false,
+            manager.handleKeyAction(android.view.KeyEvent.KEYCODE_VOLUME_DOWN, android.view.KeyEvent.ACTION_DOWN, 0, 2000L)
+        )
+        assertEquals(
+            false,
+            manager.handleKeyAction(android.view.KeyEvent.KEYCODE_VOLUME_DOWN, android.view.KeyEvent.ACTION_UP, 0, 2050L)
+        )
+        assertEquals(
+            true,
+            manager.handleKeyAction(android.view.KeyEvent.KEYCODE_VOLUME_DOWN, android.view.KeyEvent.ACTION_DOWN, 0, 2200L)
+        )
+        assertEquals(listOf("rule_hold" to false, "rule_double" to true), started)
+
+        manager.resetForTest()
+    }
+
+    @Test
+    fun actionRulesPersistRoundTrip() = runBlocking {
+        val app = ApplicationProvider.getApplicationContext<FloatingAutoWriterApp>()
+        val repo = app.container.settingsRepository
+
+        val rule = com.example.data.ActionTriggerRule(
+            id = "action_test_vol_up",
+            keyCode = android.view.KeyEvent.KEYCODE_VOLUME_UP,
+            keyDisplayName = "رفع الصوت (Volume Up)",
+            label = "ضرب سريع",
+            text = "",
+            writeMode = ButtonWriteMode.SERIES,
+            seriesItems = listOf("1", "2", "3"),
+            triggerType = com.example.data.ActionTriggerType.SINGLE_TAP,
+            speedCps = 40,
+            blockOriginalKey = true
+        )
+
+        repo.upsertActionRule(rule)
+        repo.toggleActionsEnabled(true)
+        val loaded = repo.getSnapshot().actionRules.firstOrNull { it.id == "action_test_vol_up" }
+
+        assertNotNull(loaded)
+        assertEquals(android.view.KeyEvent.KEYCODE_VOLUME_UP, loaded!!.keyCode)
+        assertEquals("ضرب سريع", loaded.label)
+        assertEquals(ButtonWriteMode.SERIES, loaded.writeMode)
+        assertEquals(listOf("1", "2", "3"), loaded.seriesItems)
+        assertEquals(com.example.data.ActionTriggerType.SINGLE_TAP, loaded.triggerType)
+        assertEquals(true, loaded.blockOriginalKey)
+
+        repo.toggleActionRuleEnabled("action_test_vol_up", false)
+        assertEquals(false, repo.getSnapshot().actionRules.first { it.id == "action_test_vol_up" }.enabled)
+
+        repo.deleteActionRule("action_test_vol_up")
+        assertTrue(repo.getSnapshot().actionRules.none { it.id == "action_test_vol_up" })
+    }
+
+    @Test
+    fun allButtonIconsHaveUniqueDrawablesAndLabels() {
+        val primaries = ButtonIcon.primaryChoices
+        assertEquals(12, primaries.size)
+        assertEquals(13, ButtonIcon.allChoices.size)
+
+        val drawables = primaries.map { icon ->
+            val res = com.example.ui.components.buttonIconDrawableRes(icon)
+            assertNotNull("Drawable missing for $icon", res)
+            res!!
+        }
+        assertEquals(primaries.size, drawables.toSet().size)
+
+        val labels = ButtonIcon.allChoices.map { com.example.ui.components.buttonIconLabelRes(it) }
+        assertEquals(ButtonIcon.allChoices.size, labels.toSet().size)
     }
 }
 

@@ -6,6 +6,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.view.KeyEvent
 import android.view.inputmethod.InputMethodManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -30,10 +31,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FlashOn
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.OpenWith
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.outlined.FlashOn
 import androidx.compose.material.icons.outlined.GridView
 import androidx.compose.material.icons.outlined.OpenWith
 import androidx.compose.material.icons.outlined.Settings
@@ -79,10 +82,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.ButtonIcon
 import com.example.data.ButtonPalette
 import com.example.data.FloatingButtonProfile
+import com.example.service.ActionKeyManager
 import com.example.ui.MainViewModel
 import com.example.ui.components.BlockActionButton
 import com.example.ui.components.ButtonEditorDialog
 import com.example.ui.components.PixelNotchShape
+import com.example.ui.screens.ActionsScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.LabScreen
 import com.example.ui.screens.PositionScreen
@@ -115,6 +120,14 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        // In-app fallback so "Detect Action" captures hardware keys even before Accessibility is enabled.
+        if (ActionKeyManager.handleKeyEvent(event, detectOnly = true)) {
+            return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -169,9 +182,10 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_OPEN_TAB = "extra_open_tab"
         const val TAB_HOME = 0
-        const val TAB_LAB = 1
-        const val TAB_POSITION = 2
-        const val TAB_SETTINGS = 3
+        const val TAB_ACTIONS = 1
+        const val TAB_LAB = 2
+        const val TAB_POSITION = 3
+        const val TAB_SETTINGS = 4
     }
 }
 
@@ -239,6 +253,13 @@ private fun FloatingAutoWriterRoot(
                 selectedIcon = Icons.Filled.GridView,
                 unselectedIcon = Icons.Outlined.GridView,
                 testTag = "nav_home"
+            ),
+            NavDestination(
+                index = MainActivity.TAB_ACTIONS,
+                labelRes = R.string.nav_actions,
+                selectedIcon = Icons.Filled.FlashOn,
+                unselectedIcon = Icons.Outlined.FlashOn,
+                testTag = "nav_actions"
             ),
             NavDestination(
                 index = MainActivity.TAB_LAB,
@@ -379,6 +400,7 @@ private fun FloatingAutoWriterRoot(
                                 if (btnId != null) viewModel.selectButton(btnId)
                                 selectedTab = MainActivity.TAB_LAB
                             },
+                            onOpenActions = { selectedTab = MainActivity.TAB_ACTIONS },
                             onOpenSettings = { selectedTab = MainActivity.TAB_SETTINGS },
                             onRefreshStatus = { viewModel.refreshPermissions() },
                             onAddButton = {
@@ -398,6 +420,18 @@ private fun FloatingAutoWriterRoot(
                             onDeleteButton = { id -> viewModel.deleteButton(id) },
                             onToggleButtonEnabled = { id, enabled -> viewModel.toggleButtonEnabled(id, enabled) },
                             onToggleTheme = { viewModel.toggleDarkMode() }
+                        )
+
+                        MainActivity.TAB_ACTIONS -> ActionsScreen(
+                            uiState = uiState,
+                            onStartDetect = { viewModel.startActionDetection() },
+                            onCancelDetect = { viewModel.cancelActionDetection() },
+                            onClearDetected = { viewModel.clearDetectedAction() },
+                            onToggleMaster = { viewModel.toggleActionsEnabled(it) },
+                            onUpsertRule = { viewModel.upsertActionRule(it) },
+                            onDeleteRule = { viewModel.deleteActionRule(it) },
+                            onToggleRuleEnabled = { id, enabled -> viewModel.toggleActionRuleEnabled(id, enabled) },
+                            onRequestAccessibility = { viewModel.requestAccessibilityExplanation() }
                         )
 
                         MainActivity.TAB_LAB -> LabScreen(
@@ -457,8 +491,8 @@ private fun ClarkBottomBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 destinations.forEach { dest ->
@@ -484,12 +518,12 @@ private fun ClarkBottomBar(
                                 imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
                                 contentDescription = label,
                                 tint = fg,
-                                modifier = Modifier.size(22.dp)
+                                modifier = Modifier.size(21.dp)
                             )
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.labelMedium,
-                                fontSize = 11.sp,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = fg,
                                 maxLines = 1,

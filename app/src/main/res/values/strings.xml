@@ -22,6 +22,7 @@
 
     <!-- Navigation -->
     <string name="nav_home">الأزرار</string>
+    <string name="nav_actions">الأكشنز</string>
     <string name="nav_lab">التجربة</string>
     <string name="nav_position">المواقع</string>
     <string name="nav_settings">الإعدادات</string>
@@ -86,6 +87,15 @@
     <string name="icon_sword">سيف</string>
     <string name="icon_plus">زائد</string>
     <string name="icon_bolt">برق</string>
+    <string name="icon_shield">درع</string>
+    <string name="icon_pickaxe">فأس</string>
+    <string name="icon_target">تصويب</string>
+    <string name="icon_star">نجمة</string>
+    <string name="icon_heart">قلب</string>
+    <string name="icon_flame">لهب</string>
+    <string name="icon_crown">تاج</string>
+    <string name="icon_diamond">ألماسة</string>
+    <string name="icon_skull">جمجمة</string>
     <string name="icon_text">نص</string>
     <string name="label_button_size">حجم الزر</string>
     <string name="label_append_mode">إضافة بعد النص الموجود</string>
@@ -228,4 +238,51 @@
     <string name="cd_theme_toggle">تبديل المظهر</string>
     <string name="cd_clear_output">مسح</string>
     <string name="cd_position_preview">معاينة مواقع الأزرار</string>
+
+    <!-- Actions (Hardware Key Triggers) -->
+    <string name="actions_title">الأكشنز</string>
+    <string name="actions_subtitle">اضغط زر الهاتف الحقيقي ليكتب لك فوراً بدون أي زر عائم على الشاشة.</string>
+    <string name="actions_master_title">تفعيل جميع الأكشنز</string>
+    <string name="actions_master_desc">%1$d/%2$d أكشن مفعّل • استجابة فورية</string>
+    <string name="actions_a11y_warning">للاستشعار والتشغيل في الخلفية فوق الألعاب، فعّل الكتابة المباشرة (إمكانية الوصول).</string>
+    <string name="actions_detect_title">Detect Action</string>
+    <string name="actions_detect_desc">اضغط هنا ثم اضغط على زر الصوت أو أي زر فعلي لربطه مباشرة.</string>
+    <string name="actions_detect_listening_title">اضغط أي زر الآن…</string>
+    <string name="actions_detect_listening_desc">مثل رفع الصوت، خفض الصوت، زر السماعة أو أي زر خارجي.</string>
+    <string name="actions_detect_cancel">إلغاء الاستشعار</string>
+    <string name="actions_confirm_title">تم استشعار زر</string>
+    <string name="actions_confirm_question">تم التقاط: %1$s — هل أنت موافق؟</string>
+    <string name="actions_confirm_yes">نعم</string>
+    <string name="actions_confirm_retry">إعادة الاستشعار</string>
+    <string name="actions_presets_title">إضافة سريعة</string>
+    <string name="actions_preset_vol_up">رفع الصوت</string>
+    <string name="actions_preset_vol_down">خفض الصوت</string>
+    <string name="actions_preset_media_pp">تشغيل/إيقاف</string>
+    <string name="actions_preset_media_next">الميديا التالي</string>
+    <string name="actions_list_title">أوامر الأزرار الحقيقية</string>
+    <string name="actions_empty_title">لا توجد أكشنز بعد</string>
+    <string name="actions_empty_desc">اضغط Detect Action بالأعلى أو اختر زرًا جاهزًا لإنشاء أول أكشن.</string>
+    <string name="actions_last_triggered">آخر تشغيل الآن</string>
+    <string name="actions_blocked_badge">يحجب الأصلي</string>
+    <string name="actions_passthrough_badge">يبقي الأصلي</string>
+    <string name="action_trigger_single">ضغطة واحدة</string>
+    <string name="action_trigger_hold">اضغط واستمر</string>
+    <string name="action_trigger_double">ضغطتان سريعتان</string>
+    <string name="action_trigger_long">ضغطة مطوّلة</string>
+    <string name="action_editor_title_new">إعداد أكشن جديد</string>
+    <string name="action_editor_title_edit">تعديل الأكشن</string>
+    <string name="action_editor_section_trigger">1. طريقة الضغط</string>
+    <string name="action_editor_label">اسم مختصر (اختياري)</string>
+    <string name="action_editor_label_hint">مثال: ضرب سريع</string>
+    <string name="action_block_original_title">حجب وظيفة الزر الأصلية</string>
+    <string name="action_block_original_desc">يمنع رفع/خفض الصوت عند استخدام الزر للأكشن</string>
+    <string name="action_trigger_desc_single">ضغطة واحدة ترسل النص أو الخطوات مرة واحدة فوراً.</string>
+    <string name="action_trigger_desc_hold">يكرر أثناء استمرار الضغط ويتوقف فور رفع إصبعك.</string>
+    <string name="action_trigger_desc_double">ضغطتان سريعتان للتشغيل، وتبقى الضغطة الواحدة عادية.</string>
+    <string name="action_trigger_desc_long">يعمل عند الضغط المطوّل لمدة 0.35 ثانية.</string>
+    <string name="actions_safe_note">ملاحظة أمان: أزرار الطاقة والرئيسية لا تُحجب أبداً.</string>
+    <string name="cd_toggle_actions_master">تفعيل أو إيقاف جميع الأكشنز</string>
+    <string name="cd_toggle_action_rule">تفعيل أو إيقاف هذا الأكشن</string>
+    <string name="cd_edit_action_rule">تعديل الأكشن</string>
+    <string name="cd_delete_action_rule">حذف الأكشن</string>
 </resources>

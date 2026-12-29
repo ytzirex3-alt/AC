@@ -6,6 +6,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.os.Build
 import android.os.Bundle
+import android.view.KeyEvent
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import android.widget.Toast
@@ -80,11 +81,20 @@ class AutoWriterAccessibilityService : AccessibilityService() {
         }
     }
 
+    override fun onKeyEvent(event: KeyEvent?): Boolean {
+        event ?: return false
+        return ActionKeyManager.handleKeyEvent(event, detectOnly = false)
+    }
+
     override fun onInterrupt() {
+        ActionKeyManager.cancelAllPendingTimers()
+        ActionKeyManager.stopAllActiveHolds()
         stopTypingNow()
     }
 
     override fun onDestroy() {
+        ActionKeyManager.cancelAllPendingTimers()
+        ActionKeyManager.stopAllActiveHolds()
         stopTypingNow()
         lastTargetNode = null
         lastTargetPackage = null
@@ -181,6 +191,14 @@ class AutoWriterAccessibilityService : AccessibilityService() {
 
             try {
                 if (runOnce && cursor.isFinished()) {
+                    if (profile.pressEnterAfter && totalInsertedChars > 0L && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                        val target = activeNode ?: resolveTargetNode(allowFallbackUnfocused = false)
+                        target?.let { node ->
+                            runCatching {
+                                node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
+                            }
+                        }
+                    }
                     return@launch
                 }
 
@@ -285,6 +303,15 @@ class AutoWriterAccessibilityService : AccessibilityService() {
                             val measured = totalInsertedChars / seconds
                             _liveMeasuredCps.value = measured
                             if (measured > peakCps) peakCps = measured
+                        }
+                    }
+                }
+
+                if (profile.pressEnterAfter && totalInsertedChars > 0L && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    val target = activeNode ?: resolveTargetNode(allowFallbackUnfocused = false)
+                    target?.let { node ->
+                        runCatching {
+                            node.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id)
                         }
                     }
                 }
